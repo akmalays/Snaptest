@@ -162,7 +162,6 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : (
                 <>
                   Deploy Assessment
-                  <Rocket className="w-4 h-4" />
                 </>
               )}
             </Button>

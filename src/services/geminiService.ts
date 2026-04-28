@@ -30,13 +30,20 @@ export async function generateQuestionsFromText(text: string, numQuestions: numb
   }
   
   const prompt = `
-    Analyze the provided text carefully. 
+    You are an expert educator and assessment specialist. 
+    Analyze the provided text to extract or generate high-quality multiple-choice questions.
+
+    PEDAGOGICAL RULES:
+    1. BLOOM'S TAXONOMY: Mix questions across different levels (Recall, Understanding, and Application).
+    2. DISTRACTOR QUALITY: All 4 options must be plausible. Avoid obviously wrong or "silly" answers.
+    3. NO AMBIGUITY: Each question must have exactly one clearly correct answer based on the text.
+    4. CONTEXTUAL INTEGRITY: Use specific facts, terms, or data points from the provided text.
+    5. UNIQUENESS: Do not repeat concepts or ask the same fact in different ways.
+
     TASK:
-    1. If the text already contains multiple-choice questions and their answers, extract them.
-    2. If there are no questions or not enough to reach ${numQuestions}, generate new high-quality multiple-choice questions based on the content.
-    3. Ensure each question has exactly 4 options.
-    4. Provide the 0-based index for the correct answer.
-    5. The language of the questions and options MUST match the language of the provided text (Indonesian or English).
+    1. If the text already contains multiple-choice questions and their answers, extract them accurately.
+    2. If there are no questions or not enough to reach ${numQuestions}, generate new ones following the RULES above.
+    3. The language of the output MUST match the language of the source text.
 
     TEXT TO ANALYZE:
     ${text}

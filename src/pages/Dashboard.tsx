@@ -3,6 +3,7 @@ import { useStore } from '../hooks/useStore';
 import { AdminDashboard } from './AdminDashboard';
 import { UserDashboard } from './UserDashboard';
 import { FileManager } from './FileManager';
+import { StudentTest } from './StudentTest';
 import { 
   LayoutGrid, 
   Files, 
@@ -12,7 +13,8 @@ import {
   LogOut,
   Bell,
   Search,
-  ChevronRight
+  ChevronRight,
+  ClipboardCheck
 } from 'lucide-react';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
@@ -20,6 +22,11 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const [activeTab, setActiveTab] = useState('dashboard');
 
   if (!currentUser) return null;
+
+  // Student RBAC: Only show Test page
+  if (currentUser.role === 'student') {
+    return <StudentTest store={store} />;
+  }
 
   const NavItem = ({ id, label, icon: Icon }: { id: string, label: string, icon: any }) => {
     const isActive = activeTab === id;
@@ -54,6 +61,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         <nav className="flex-1 px-4 py-4 space-y-2">
           <NavItem id="dashboard" label="Dashboard" icon={LayoutGrid} />
           <NavItem id="library" label="File Manager" icon={Files} />
+          <NavItem id="test" label="Preview Test" icon={ClipboardCheck} />
           <NavItem id="results" label="Scores" icon={BarChart3} />
           <NavItem id="keys" label="Answer Keys" icon={Key} />
           <NavItem id="settings" label="Settings" icon={Settings} />
@@ -115,6 +123,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             )
           ) : activeTab === 'library' ? (
             <FileManager store={store} />
+          ) : activeTab === 'test' ? (
+            <StudentTest store={store} />
           ) : (
             <div className="h-full flex flex-col items-center justify-center py-20 text-center">
               <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6">

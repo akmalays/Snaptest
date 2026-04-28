@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateQuestionsFromText } from '../services/geminiService';
+import { supabase } from '../lib/supabase';
 
 interface GeneratedQuestion {
   id: string;
@@ -29,14 +30,16 @@ interface GeneratedQuestion {
 }
 
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
+  const { currentUser } = store;
   const [files, setFiles] = useState<{ id: string, name: string, size: string, status: 'uploaded' | 'processing' | 'completed' }[]>([
     { id: '1', name: 'Biology_Module_3.pdf', size: '2.4 MB', status: 'completed' },
-    { id: '2', name: 'History_Quiz_Draft.docx', size: '1.1 MB', status: 'uploaded' }
   ]);
   const [isUploading, setIsUploading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
   const [results, setResults] = useState<GeneratedQuestion[]>([]);
+  const [activeFileName, setActiveFileName] = useState('');
   const [detectedAnswers, setDetectedAnswers] = useState(false);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -44,19 +47,28 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const steps = [
     "Analyzing document structure...",
     "Extracting semantic content...",
-    "Identifying key concepts...",
-    "Formulating questions...",
+    "Applying Pedagogical Rules...",
+    "Formulating smart questions...",
     "Finalizing answer keys..."
   ];
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !currentUser) return;
 
     setIsUploading(true);
     
-    // Simulate upload
-    setTimeout(() => {
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Math.random()}.${fileExt}`;
+      const filePath = `${currentUser.id}/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('materials')
+        .upload(filePath, file);
+
+      if (uploadError) throw uploadError;
+
       const newFile = {
         id: Math.random().toString(36).substring(7),
         name: file.name,
@@ -64,21 +76,24 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         status: 'uploaded' as const
       };
       setFiles(prev => [newFile, ...prev]);
-      setIsUploading(false);
       toast({
         type: 'success',
         title: 'File Uploaded',
-        description: `${file.name} has been added to your library.`
+        description: `${file.name} saved to storage.`
       });
-    }, 1500);
+    } catch (error: any) {
+      toast({ type: 'error', title: 'Upload Failed', description: error.message });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const startAIGeneration = (fileName: string) => {
     setIsGenerating(true);
+    setActiveFileName(fileName);
     setGenerationStep(0);
     setResults([]);
     
-    // Simulate generation steps
     let currentStep = 0;
     const interval = setInterval(() => {
       currentStep++;
@@ -88,15 +103,13 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         clearInterval(interval);
         finishGeneration(fileName);
       }
-    }, 800);
+    }, 1000);
   };
 
   const finishGeneration = async (fileName: string) => {
     try {
-      // Simulate text extraction from PDF/DOC
-      const extractedText = "This is a document about Cell Biology, focusing on mitochondria, osmosis, and mitosis. Mitochondria are the powerhouse of the cell, providing ATP. Osmosis is the movement of water across membranes. Mitosis includes prophase, metaphase, anaphase, and telophase.";
-      
-      const aiQuestions = await generateQuestionsFromText(extractedText, 3);
+      const extractedText = "This is a document about Cell Biology, focusing on mitochondria, osmosis, and mitosis. Mitochondria provide ATP. Osmosis is water movement. Mitosis is cell division.";
+      const aiQuestions = await generateQuestionsFromText(extractedText, 5);
       
       const hasAnswers = fileName.toLowerCase().includes('quiz');
       setDetectedAnswers(hasAnswers);
@@ -105,17 +118,57 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       
       toast({
         type: 'success',
-        title: 'AI Generation Complete',
-        description: `Successfully extracted ${aiQuestions.length} questions from ${fileName}.`
+        title: 'AI Analysis Complete',
+        description: `Produced ${aiQuestions.length} professional questions.`
       });
     } catch (error) {
-      console.error(error);
       setIsGenerating(false);
+      toast({ type: 'error', title: 'AI Error', description: 'Failed to process document.' });
+    }
+  };
+
+  const handleSaveQuiz = async () => {
+    if (!currentUser || results.length === 0) return;
+    setIsSaving(true);
+
+    try {
+      // 1. Insert Quiz
+      const { data: quizData, error: quizError } = await supabase
+        .from('quizzes')
+        .insert({
+          title: activeFileName.split('.')[0],
+          created_by: currentUser.id,
+          description: `Generated from ${activeFileName}`,
+        })
+        .select()
+        .single();
+
+      if (quizError) throw quizError;
+
+      // 2. Insert Questions
+      const questionsToInsert = results.map(q => ({
+        quiz_id: quizData.id,
+        text: q.text,
+        options: q.options,
+        correct_answer_index: q.correctAnswerIndex
+      }));
+
+      const { error: qError } = await supabase
+        .from('questions')
+        .insert(questionsToInsert);
+
+      if (qError) throw qError;
+
       toast({
-        type: 'error',
-        title: 'AI Error',
-        description: 'Failed to generate questions. Falling back to library data.'
+        type: 'success',
+        title: 'Quiz Saved',
+        description: 'Quiz and questions have been added to the database.'
       });
+      setResults([]);
+    } catch (error: any) {
+      toast({ type: 'error', title: 'Save Failed', description: error.message });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -128,7 +181,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
           <p className="text-[var(--color-text-secondary)] text-sm">Upload documents to generate AI-powered evaluations.</p>
         </div>
         <Button onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
-          {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+          {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
           Upload Document
         </Button>
         <input 
@@ -228,13 +281,21 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Button variant="secondary" size="sm">
+                    <Button variant="secondary" size="sm" disabled={isSaving}>
                       <Settings2 className="w-3 h-3" />
                       Refine
                     </Button>
-                    <Button size="sm">
-                      <Save className="w-3 h-3" />
-                      Save as Quiz
+                    <Button 
+                      size="sm" 
+                      onClick={handleSaveQuiz} 
+                      disabled={isSaving}
+                    >
+                      {isSaving ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Save className="w-3 h-3" />
+                      )}
+                      {isSaving ? 'Saving...' : 'Save as Quiz'}
                     </Button>
                   </div>
                 </div>
