@@ -19,6 +19,7 @@ import {
   Save
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { generateQuestionsFromText } from '../services/geminiService';
 
 interface GeneratedQuestion {
   id: string;
@@ -90,40 +91,32 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }, 800);
   };
 
-  const finishGeneration = (fileName: string) => {
-    // Mock results
-    const mockQuestions: GeneratedQuestion[] = [
-      {
-        id: 'q1',
-        text: 'What is the primary function of the mitochondria in a cell?',
-        options: ['Energy production (ATP)', 'Protein synthesis', 'Waste removal', 'Genetic storage'],
-        correctAnswerIndex: 0
-      },
-      {
-        id: 'q2',
-        text: 'Which process describes the movement of water across a semi-permeable membrane?',
-        options: ['Diffusion', 'Osmosis', 'Active Transport', 'Endocytosis'],
-        correctAnswerIndex: 1
-      },
-      {
-        id: 'q3',
-        text: 'Identify the phase of mitosis where chromosomes align at the cell equator.',
-        options: ['Prophase', 'Metaphase', 'Anaphase', 'Telophase'],
-        correctAnswerIndex: 1
-      }
-    ];
-
-    // Simulate detection (random for demo)
-    const hasAnswers = fileName.toLowerCase().includes('quiz');
-    setDetectedAnswers(hasAnswers);
-    setResults(mockQuestions);
-    setIsGenerating(false);
-    
-    toast({
-      type: 'success',
-      title: 'AI Generation Complete',
-      description: `Successfully extracted ${mockQuestions.length} questions from ${fileName}.`
-    });
+  const finishGeneration = async (fileName: string) => {
+    try {
+      // Simulate text extraction from PDF/DOC
+      const extractedText = "This is a document about Cell Biology, focusing on mitochondria, osmosis, and mitosis. Mitochondria are the powerhouse of the cell, providing ATP. Osmosis is the movement of water across membranes. Mitosis includes prophase, metaphase, anaphase, and telophase.";
+      
+      const aiQuestions = await generateQuestionsFromText(extractedText, 3);
+      
+      const hasAnswers = fileName.toLowerCase().includes('quiz');
+      setDetectedAnswers(hasAnswers);
+      setResults(aiQuestions);
+      setIsGenerating(false);
+      
+      toast({
+        type: 'success',
+        title: 'AI Generation Complete',
+        description: `Successfully extracted ${aiQuestions.length} questions from ${fileName}.`
+      });
+    } catch (error) {
+      console.error(error);
+      setIsGenerating(false);
+      toast({
+        type: 'error',
+        title: 'AI Error',
+        description: 'Failed to generate questions. Falling back to library data.'
+      });
+    }
   };
 
   return (

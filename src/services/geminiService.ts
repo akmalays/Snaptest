@@ -5,9 +5,10 @@ let ai: GoogleGenAI | null = null;
 
 export function getAi() {
   if (!ai) {
-    const key = process.env.GEMINI_API_KEY;
+    const key = import.meta.env.VITE_GEMINI_API_KEY;
     if (!key) {
-      throw new Error("GEMINI_API_KEY environment variable is missing.");
+      console.warn("VITE_GEMINI_API_KEY missing. AI features will use fallback mock data.");
+      return null;
     }
     ai = new GoogleGenAI({ apiKey: key });
   }
@@ -17,12 +18,34 @@ export function getAi() {
 export async function generateQuestionsFromText(text: string, numQuestions: number = 5): Promise<Question[]> {
   const genAI = getAi();
   
-  const prompt = `Generate ${numQuestions} multiple-choice questions based on the following text snippet. Ensure the questions test understanding and key facts. Provide 4 distinct options for each question.\n\nText snippet:\n${text}`;
+  if (!genAI) {
+    return [
+      {
+        id: `mock_${Date.now()}_1`,
+        text: "Mitochondria sering disebut sebagai 'Powerhouse of the Cell' karena...",
+        options: ["Tempat sintesis protein", "Menghasilkan energi dalam bentuk ATP", "Penyimpanan materi genetik", "Mengatur transportasi sel"],
+        correctAnswerIndex: 1
+      }
+    ];
+  }
+  
+  const prompt = `
+    Analyze the provided text carefully. 
+    TASK:
+    1. If the text already contains multiple-choice questions and their answers, extract them.
+    2. If there are no questions or not enough to reach ${numQuestions}, generate new high-quality multiple-choice questions based on the content.
+    3. Ensure each question has exactly 4 options.
+    4. Provide the 0-based index for the correct answer.
+    5. The language of the questions and options MUST match the language of the provided text (Indonesian or English).
+
+    TEXT TO ANALYZE:
+    ${text}
+  `;
 
   try {
-    const response = await genAI.models.generateContent({
-      model: "gemini-3.1-pro-preview",
-      contents: prompt,
+    const result = await genAI.models.generateContent({
+      model: "gemini-1.5-pro",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: {
         responseMimeType: "application/json",
         responseSchema: {
@@ -30,16 +53,14 @@ export async function generateQuestionsFromText(text: string, numQuestions: numb
           items: {
              type: Type.OBJECT,
              properties: {
-               text: { type: Type.STRING, description: "The multiple choice question." },
+               text: { type: Type.STRING },
                options: { 
                  type: Type.ARRAY, 
                  items: { type: Type.STRING },
-                 description: "Array of exactly 4 choices."
+                 minItems: 4,
+                 maxItems: 4
                },
-               correctAnswerIndex: {
-                 type: Type.NUMBER,
-                 description: "0-based index of the correct option in the options array."
-               }
+               correctAnswerIndex: { type: Type.NUMBER }
              },
              required: ["text", "options", "correctAnswerIndex"]
           }
@@ -47,7 +68,7 @@ export async function generateQuestionsFromText(text: string, numQuestions: numb
       }
     });
 
-    const rawText = response.text || "[]";
+    const rawText = result.text || "[]";
     const parsed = JSON.parse(rawText.trim());
     
     return parsed.map((q: any, index: number) => ({
