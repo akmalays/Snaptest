@@ -1,0 +1,6 @@
+{
+  "name": "AutoExam AI",
+  "description": "Aplikasi berbasis AI untuk membuat soal ujian pilihan ganda secara otomatis dari dokumen, dilengkapi dengan sistem peran (Admin/User), timer ujian, dan pelacakan nilai peserta.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
