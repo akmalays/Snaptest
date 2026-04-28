@@ -1,233 +1,293 @@
 import React, { useState } from 'react';
-import { Card, Button, Input, Textarea, Label } from '../components/ui';
 import { useStore } from '../hooks/useStore';
-import { generateQuestionsFromText } from '../services/geminiService';
-import { FileText, Plus, Users, Clock, Loader2, CheckCircle2 } from 'lucide-react';
-import { Quiz } from '../types';
+import { useToast } from '../hooks/useToast';
+import { Modal } from '../components/modal/Modal';
+import { ConfirmationModal } from '../components/modal/ConfirmationModal';
+import { Button, Input, Label, Textarea } from '../components/ui';
+import { 
+  FileText, 
+  Plus, 
+  Users, 
+  Clock, 
+  Loader2, 
+  CheckCircle2, 
+  ArrowRight,
+  TrendingUp,
+  MoreVertical,
+  Calendar,
+  Zap,
+  Beaker,
+  History,
+  Upload,
+  Rocket
+} from 'lucide-react';
 
 export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }) {
-  const [sourceText, setSourceText] = useState('');
-  const [quizTitle, setQuizTitle] = useState('');
-  const [duration, setDuration] = useState('10');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [viewingQuiz, setViewingQuiz] = useState<Quiz | null>(null);
+  const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+  const { toast } = useToast();
 
-  const handleGenerate = async () => {
-    if (!sourceText.trim() || !quizTitle.trim() || !duration) {
-      setError('Please fill in all fields (Title, Duration, Source Text).');
-      return;
-    }
-    setError('');
+  const handleDeploy = () => {
     setLoading(true);
-
-    try {
-      const questions = await generateQuestionsFromText(sourceText, 5);
-      const newQuiz: Quiz = {
-        id: `quiz_${Date.now()}`,
-        title: quizTitle,
-        questions,
-        durationSeconds: parseInt(duration, 10) * 60,
-        createdAt: Date.now()
-      };
-      store.saveQuiz(newQuiz);
-      setSourceText('');
-      setQuizTitle('');
-      setDuration('10');
-      alert('Quiz created successfully!');
-    } catch (err: any) {
-      setError(err.message || 'Error creating quiz');
-    } finally {
+    // Simulate deployment
+    setTimeout(() => {
       setLoading(false);
-    }
+      setIsDeployModalOpen(false);
+      toast({
+        type: 'success',
+        title: 'Deployment Successful',
+        description: 'Advanced Calculus Midterm is now live for all students.'
+      });
+    }, 1500);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setSourceText(event.target?.result as string);
-      };
-      reader.readAsText(file);
+  const stats = [
+    { 
+      label: 'Total Documents Processed', 
+      value: '1,482', 
+      change: '+12% vs last month', 
+      icon: FileText,
+      color: 'text-blue-400'
+    },
+    { 
+      label: 'Active Quizzes', 
+      value: '34', 
+      change: '+4 Active', 
+      icon: Zap,
+      color: 'text-purple-400'
+    },
+    { 
+      label: 'Participants Evaluated', 
+      value: '8,901', 
+      change: '+854 this week', 
+      icon: Users,
+      color: 'text-emerald-400'
     }
-  };
+  ];
 
-  if (viewingQuiz) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-slate-800">{viewingQuiz.title}</h2>
-            <p className="text-slate-500">Answer Key & Results</p>
-          </div>
-          <Button onClick={() => setViewingQuiz(null)} variant="outline">Back to Dashboard</Button>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Card className="p-6 space-y-6 bg-white overflow-y-auto max-h-[70vh] shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] border-slate-200">
-            <h3 className="text-[16px] font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-green-500" /> Answer Key
-            </h3>
-            <div className="space-y-6">
-              {viewingQuiz.questions.map((q, idx) => (
-                <div key={q.id} className="p-4 bg-slate-50 border border-slate-100 rounded-lg">
-                  <p className="font-medium text-[14px] text-slate-800 mb-3">{idx + 1}. {q.text}</p>
-                  <ul className="space-y-2">
-                    {q.options.map((opt, oIdx) => (
-                      <li key={oIdx} className={`p-2 rounded text-[13px] ${q.correctAnswerIndex === oIdx ? 'bg-green-100 border border-green-200 text-green-800 font-medium' : 'bg-white border border-slate-200 text-slate-600'}`}>
-                        {opt}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card className="p-6 space-y-6 bg-white shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] border-slate-200">
-            <h3 className="text-[16px] font-semibold flex items-center gap-2">
-              <Users className="w-5 h-5 text-blue-500" /> Participant Results
-            </h3>
-            <div className="space-y-4">
-              {store.attempts.filter(a => a.quizId === viewingQuiz.id).length === 0 && (
-                <p className="text-slate-500 text-[13px] italic">No participants have taken this quiz yet.</p>
-              )}
-              {store.attempts.filter(a => a.quizId === viewingQuiz.id).map(attempt => (
-                <div key={attempt.id} className="flex items-center justify-between p-4 border border-slate-200 rounded-lg">
-                  <div>
-                    <p className="font-medium text-slate-800 text-[14px]">{attempt.userName}</p>
-                    <p className="text-[12px] text-slate-500">{new Date(attempt.completedAt).toLocaleString()}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xl font-bold text-blue-600">{attempt.score} <span className="text-[13px] font-normal text-slate-500">/ {attempt.totalQuestions}</span></p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
-      </div>
-    );
-  }
+  const deployments = [
+    { 
+      name: 'Advanced Calculus Midterm', 
+      id: 'QZ-1042', 
+      subject: 'Mathematics', 
+      status: 'Deploying', 
+      rate: 45,
+      color: 'bg-blue-500',
+      icon: Beaker
+    },
+    { 
+      name: 'Organic Chemistry Basics', 
+      id: 'QZ-0988', 
+      subject: 'Science', 
+      status: 'Active', 
+      rate: 92,
+      color: 'bg-emerald-500',
+      icon: Beaker
+    },
+    { 
+      name: 'European History Essay', 
+      id: 'QZ-0851', 
+      subject: 'Humanities', 
+      status: 'Draft', 
+      rate: 0,
+      color: 'bg-slate-500',
+      icon: History
+    }
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Create Quiz Card */}
-        <Card className="p-6 space-y-6 bg-white shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] border-slate-200 lg:col-span-2">
-          <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
-            <Plus className="w-5 h-5 text-blue-600" />
-            <span className="font-semibold text-[16px] text-slate-800">Automatic Quiz Generation</span>
+    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      {/* System Overview Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div>
+          <h1 className="text-2xl font-bold text-white mb-1">System Overview</h1>
+          <p className="text-[var(--color-text-secondary)] text-sm">Real-time metrics for AI Quiz deployment and evaluation.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <button className="btn-secondary px-4 py-2 text-xs flex items-center gap-2">
+            <Calendar className="w-4 h-4" />
+            Last 30 Days
+          </button>
+          <button 
+            onClick={() => setIsDeployModalOpen(true)}
+            className="btn-primary px-4 py-2 text-xs flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            New Deployment
+          </button>
+        </div>
+      </div>
+
+      {/* New Deployment Modal */}
+      <Modal 
+        isOpen={isDeployModalOpen} 
+        onClose={() => setIsDeployModalOpen(false)} 
+        title="New Deployment"
+        maxWidth="lg"
+      >
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <Label>Quiz Title</Label>
+            <Input placeholder="e.g., Final Exam - Fall 2024" />
           </div>
 
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="title">Quiz Title</Label>
-              <Input 
-                id="title" 
-                placeholder="e.g., Biology Chapter 1" 
-                value={quizTitle} 
-                onChange={(e) => setQuizTitle(e.target.value)} 
-                className="mt-1"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="duration">Time Limit (Minutes)</Label>
-              <Input 
-                id="duration" 
-                type="number"
-                min="1"
-                placeholder="10" 
-                value={duration} 
-                onChange={(e) => setDuration(e.target.value)} 
-                className="mt-1"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="source">Source Material (Text / Document Content)</Label>
-              <div className="flex items-center gap-2 mt-1 mb-2">
-                <input 
-                  type="file" 
-                  accept=".txt" 
-                  onChange={handleFileUpload} 
-                  className="block w-full text-[13px] text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-[13px] file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border border-slate-200 rounded p-1"
-                />
+          <div className="space-y-2">
+            <Label>Assessment Material</Label>
+            <div className="border-2 border-dashed border-white/5 rounded-xl p-10 flex flex-col items-center justify-center gap-4 bg-white/[0.01] hover:bg-white/[0.03] hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group">
+              <div className="w-12 h-12 bg-white/5 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                <Upload className="w-6 h-6 text-[var(--color-text-dim)] group-hover:text-[var(--color-accent-blue)]" />
               </div>
-              <Textarea 
-                id="source" 
-                placeholder="Or paste your text here to generate AI questions..." 
-                value={sourceText} 
-                onChange={(e) => setSourceText(e.target.value)} 
-                className="min-h-[200px]"
-              />
+              <div className="text-center">
+                <p className="text-sm font-bold text-white">Click to upload or drag and drop</p>
+                <p className="text-xs text-[var(--color-text-dim)] mt-1">PDF, DOCX, or ZIP (Max 50MB)</p>
+              </div>
             </div>
+          </div>
 
-            {error && <p className="text-red-500 text-[13px] font-medium">{error}</p>}
+          <div className="space-y-2">
+            <Label>Target Audience</Label>
+            <div className="relative">
+              <select className="w-full input-field appearance-none cursor-pointer">
+                <option>All Enrolled Students</option>
+                <option>Advanced Tier Only</option>
+                <option>Trial Participants</option>
+              </select>
+            </div>
+          </div>
 
-            <Button onClick={handleGenerate} disabled={loading} className="w-auto">
-              {loading ? (
+          <div className="flex justify-end gap-3 pt-4 border-t border-white/5">
+            <Button variant="secondary" onClick={() => setIsDeployModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleDeploy} disabled={loading} className="min-w-[180px]">
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Generating via AI...
+                  Deploy Assessment
+                  <Rocket className="w-4 h-4" />
                 </>
-              ) : (
-                'Generate Questions'
               )}
             </Button>
           </div>
-        </Card>
+        </div>
+      </Modal>
 
-        {/* Existing Quizzes Table */}
-        <div className="flex flex-col gap-6 lg:col-span-1">
-          <Card className="p-6 bg-white shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] border-slate-200 flex flex-col h-full">
-            <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
-              <FileText className="w-5 h-5 text-blue-600" />
-              <span className="font-semibold text-[16px] text-slate-800">Your Quizzes</span>
-            </div>
+      {/* Confirmation Modal Example (can be triggered from anywhere) */}
+      <ConfirmationModal
+        isOpen={isConfirmModalOpen}
+        onClose={() => setIsConfirmModalOpen(false)}
+        onConfirm={() => toast({ type: 'info', title: 'Action Confirmed', description: 'Your request has been processed.' })}
+        title="Submit Answers?"
+        description="You are about to submit your final answers for this module. This action cannot be undone."
+        confirmText="Confirm Submission"
+        cancelText="Return to Quiz"
+      />
 
-            <div className="mt-4 flex-1 overflow-y-auto">
-              {store.quizzes.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full space-y-4 text-center py-12">
-                  <FileText className="w-10 h-10 text-slate-300" />
-                  <div>
-                    <p className="text-slate-500 font-medium text-[13px]">No quizzes created yet.</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {store.quizzes.map(quiz => (
-                    <div key={quiz.id} className="flex flex-col p-3 border border-slate-200 rounded-[6px] gap-2">
-                      <div>
-                        <strong className="font-semibold text-slate-800 text-[13px]">{quiz.title}</strong>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 mt-1">
-                          <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> {quiz.questions.length} qs</span>
-                          <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {quiz.durationSeconds / 60} mins</span>
-                          <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {store.attempts.filter(a => a.quizId === quiz.id).length} taken</span>
-                        </div>
-                      </div>
-                      <Button variant="outline" size="sm" onClick={() => setViewingQuiz(quiz)} className="w-full mt-1">View Details</Button>
-                    </div>
-                  ))}
-                </div>
-              )}
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {stats.map((stat, i) => (
+          <div key={i} className="stat-card group cursor-default">
+            <div className="flex items-start justify-between mb-4">
+              <div className={`p-3 rounded-xl bg-white/5 border border-white/5 group-hover:border-white/10 transition-colors ${stat.color}`}>
+                <stat.icon className="w-5 h-5" />
+              </div>
+              <span className="text-[10px] font-bold bg-white/5 px-2 py-1 rounded-full text-[var(--color-text-secondary)] border border-white/5">
+                {stat.change}
+              </span>
             </div>
-          </Card>
+            <div>
+              <p className="text-xs font-medium text-[var(--color-text-dim)] uppercase tracking-wider mb-1">{stat.label}</p>
+              <h3 className="text-3xl font-bold text-white tracking-tight">{stat.value}</h3>
+            </div>
+          </div>
+        ))}
+      </div>
 
-          {/* System Health Card (Mock styling snippet) */}
-          <Card className="p-6 bg-slate-800 text-white border-none rounded-lg shadow-sm">
-            <div className="font-semibold text-[16px] mb-4">System Health</div>
-            <div className="flex flex-col gap-2 text-[13px]">
-              <div className="flex justify-between"><span className="opacity-70">AI Engine</span><span>Active</span></div>
-              <div className="flex justify-between"><span className="opacity-70">Storage</span><span>82%</span></div>
-              <div className="flex justify-between"><span className="opacity-70">RBAC Nodes</span><span>3 Secure</span></div>
-            </div>
-          </Card>
+      {/* Live Deployments Table */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-white">Live Deployments</h2>
+          <button className="text-[var(--color-accent-blue)] text-xs font-semibold hover:underline flex items-center gap-1 group">
+            View All <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+          </button>
         </div>
 
+        <div className="glass-card overflow-hidden border-white/5">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-white/5 bg-white/[0.01]">
+                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Quiz Name</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Subject</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Status</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Completion Rate</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em] text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {deployments.map((quiz, i) => (
+                  <tr key={i} className="group hover:bg-white/[0.02] transition-colors">
+                    <td className="px-6 py-5">
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center">
+                          <quiz.icon className="w-4 h-4 text-[var(--color-text-secondary)]" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-white group-hover:text-[var(--color-accent-blue)] transition-colors">{quiz.name}</p>
+                          <p className="text-[10px] text-[var(--color-text-dim)] font-mono mt-0.5">ID: {quiz.id}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-5">
+                      <span className="px-3 py-1 rounded-full bg-white/5 border border-white/5 text-[10px] font-medium text-[var(--color-text-secondary)]">
+                        {quiz.subject}
+                      </span>
+                    </td>
+                    <td className="px-6 py-5">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full ${quiz.status === 'Active' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : quiz.status === 'Deploying' ? 'bg-blue-500 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.5)]' : 'bg-slate-500'}`} />
+                        <span className="text-xs font-medium text-white">{quiz.status}</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-5">
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden min-w-[100px]">
+                          <div 
+                            className={`h-full ${quiz.color} transition-all duration-1000 ease-out`} 
+                            style={{ width: `${quiz.rate}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-mono font-medium text-[var(--color-text-secondary)] min-w-[3ch]">{quiz.rate}%</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-5 text-right">
+                      <button 
+                        onClick={() => setIsConfirmModalOpen(true)}
+                        className="p-2 text-[var(--color-text-dim)] hover:text-white transition-colors"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* System Health / Tiles Section */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          { label: 'AI Core', status: 'Operational', color: 'border-emerald-500/30 text-emerald-400 bg-emerald-500/5', id: '01' },
+          { label: 'RBAC Net', status: '3 Secure Nodes', color: 'border-blue-500/30 text-blue-400 bg-blue-500/5', id: '02' },
+          { label: 'Vault', status: '82% Volume', color: 'border-amber-500/30 text-amber-400 bg-amber-500/5', id: '03' },
+          { label: 'Protocols', status: 'v4.2.0 Final', color: 'border-slate-500/30 text-slate-400 bg-slate-500/5', id: '04' }
+        ].map((item, i) => (
+          <div key={i} className={`p-4 border rounded-xl transition-all hover:-translate-y-1 hover:shadow-lg ${item.color}`}>
+            <span className="text-[10px] font-mono opacity-50 block mb-1">{item.id}</span>
+            <p className="text-xs font-bold uppercase tracking-tighter mb-0.5">{item.label}</p>
+            <p className="text-[10px] opacity-70">{item.status}</p>
+          </div>
+        ))}
       </div>
     </div>
   );

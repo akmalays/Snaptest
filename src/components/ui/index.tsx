@@ -1,33 +1,83 @@
 import React from 'react';
 
-export function Button({ className = '', variant = 'primary', size = 'default', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'outline', size?: 'default' | 'sm' | 'lg' }) {
-  const base = 'inline-flex items-center justify-center rounded-[6px] font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none text-[13px]';
+export function Button({ 
+  className = '', 
+  variant = 'primary', 
+  size = 'default', 
+  ...props 
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { 
+  variant?: 'primary' | 'secondary' | 'danger' | 'outline', 
+  size?: 'default' | 'sm' | 'lg' 
+}) {
+  const base = 'inline-flex items-center justify-center transition-all duration-200 font-semibold disabled:opacity-50 disabled:pointer-events-none rounded-lg';
+  
   const variants = {
-    primary: 'bg-blue-600 text-white hover:bg-blue-700',
-    secondary: 'bg-slate-100 text-slate-900 hover:bg-slate-200',
-    danger: 'bg-red-600 text-white hover:bg-red-700',
-    outline: 'border border-slate-200 text-slate-900 hover:bg-slate-50'
+    primary: 'bg-[var(--color-accent-blue)] text-white hover:bg-blue-600 shadow-[0_0_15px_rgba(59,130,246,0.3)]',
+    secondary: 'bg-white/5 text-[var(--color-text-primary)] border border-[var(--color-border-bright)] hover:bg-white/10',
+    danger: 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20',
+    outline: 'border border-[var(--color-border-bright)] text-[var(--color-text-primary)] bg-transparent hover:border-[var(--color-accent-blue)] hover:bg-[var(--color-accent-blue)]/5'
   };
+  
   const sizes = {
-    default: 'px-4 py-2',
-    sm: 'px-3 py-1.5 text-xs',
-    lg: 'px-6 py-3 text-[14px]'
+    default: 'px-6 py-2.5 text-sm',
+    sm: 'px-4 py-1.5 text-xs',
+    lg: 'px-8 py-3 text-base'
   };
-  return <button className={`${base} ${variants[variant]} ${sizes[size]} ${className}`} {...props} />;
+  
+  return (
+    <button 
+      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`} 
+      {...props} 
+    />
+  );
 }
 
-export function Card({ className = '', ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={`bg-white rounded-lg shadow-sm border border-slate-200 ${className}`} {...props} />;
+export function Card({ 
+  className = '', 
+  variant = 'default',
+  ...props 
+}: React.HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'feature' }) {
+  const base = 'glass-card';
+  
+  const variants = {
+    default: 'p-6',
+    feature: 'p-10 bg-white/[0.02] backdrop-blur-xl'
+  };
+
+  return <div className={`${base} ${variants[variant]} ${className}`} {...props} />;
 }
 
 export function Input({ className = '', ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`flex h-10 w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${className}`} {...props} />;
+  return (
+    <input 
+      className={`input-field ${className}`} 
+      {...props} 
+    />
+  );
 }
 
 export function Label({ className = '', ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={`text-sm font-medium leading-none text-slate-700 ${className}`} {...props} />;
+  return (
+    <label 
+      className={`text-xs font-medium text-[var(--color-text-secondary)] uppercase tracking-wider mb-2 block ml-1 ${className}`} 
+      {...props} 
+    />
+  );
 }
 
 export function Textarea({ className = '', ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`flex min-h-[80px] w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${className}`} {...props} />;
+  return (
+    <textarea 
+      className={`input-field min-h-[120px] resize-none ${className}`} 
+      {...props} 
+    />
+  );
+}
+
+export function Badge({ children, className = '' }: { children: React.ReactNode, className?: string }) {
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/5 border border-white/10 text-[var(--color-text-secondary)] ${className}`}>
+      {children}
+    </span>
+  );
 }

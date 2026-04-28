@@ -2,8 +2,18 @@ import React, { useState } from 'react';
 import { useStore } from '../hooks/useStore';
 import { AdminDashboard } from './AdminDashboard';
 import { UserDashboard } from './UserDashboard';
-import { LogOut } from 'lucide-react';
-import { Button } from '../components/ui';
+import { FileManager } from './FileManager';
+import { 
+  LayoutGrid, 
+  Files, 
+  BarChart3, 
+  Key, 
+  Settings, 
+  LogOut,
+  Bell,
+  Search,
+  ChevronRight
+} from 'lucide-react';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -11,89 +21,115 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
 
   if (!currentUser) return null;
 
-  const NavItem = ({ id, label }: { id: string, label: string }) => {
+  const NavItem = ({ id, label, icon: Icon }: { id: string, label: string, icon: any }) => {
     const isActive = activeTab === id;
     return (
-      <div 
+      <button 
         onClick={() => setActiveTab(id)}
-        className={`px-6 py-3 flex items-center gap-3 cursor-pointer border-l-[3px] transition-colors ${
-          isActive 
-            ? 'text-white bg-white/5 border-blue-600' 
-            : 'text-white/70 hover:text-white border-transparent'
-        }`}
+        className={`nav-item w-full ${isActive ? 'nav-item-active' : ''}`}
       >
-        {label}
-      </div>
+        <Icon className={`w-5 h-5 ${isActive ? 'text-[var(--color-accent-blue)]' : ''}`} />
+        <span className="font-medium">{label}</span>
+        {isActive && <ChevronRight className="w-4 h-4 ml-auto text-[var(--color-accent-blue)]/50" />}
+      </button>
     );
   };
 
-  const activeTabTitle = {
-    dashboard: 'Dashboard',
-    library: 'Library & Upload',
-    results: 'Result Reports',
-    users: 'User Management',
-    settings: 'Settings'
-  }[activeTab] || 'Dashboard';
-
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 font-sans overflow-hidden text-[14px]">
+    <div className="min-h-screen bg-[var(--color-bg-deep)] flex font-sans text-[var(--color-text-primary)]">
       {/* Sidebar */}
-      <aside className="w-[240px] bg-slate-800 text-white flex flex-col h-full shrink-0">
-        <div className="p-6 text-[18px] font-bold tracking-tight flex items-center gap-2.5 border-b border-white/10">
-          <span>AutoExam AI</span>
+      <aside className="w-64 border-r border-[var(--color-border)] flex flex-col fixed inset-y-0 z-50 bg-[var(--color-bg-deep)]">
+        <div className="p-6">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-8 h-8 bg-[var(--color-accent-blue)] rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(59,130,246,0.3)]">
+              <LayoutGrid className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h2 className="font-bold tracking-tight text-white leading-none">EduAdmin</h2>
+              <span className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-semibold mt-1 block">System Oversight</span>
+            </div>
+          </div>
         </div>
-        <nav className="flex-1 py-5">
-          <NavItem id="dashboard" label="Dashboard" />
-          <NavItem id="library" label="Library & Upload" />
-          <NavItem id="results" label="Result Reports" />
-          <NavItem id="users" label="User Management" />
-          <NavItem id="settings" label="Settings" />
+
+        <nav className="flex-1 px-4 py-4 space-y-2">
+          <NavItem id="dashboard" label="Dashboard" icon={LayoutGrid} />
+          <NavItem id="library" label="File Manager" icon={Files} />
+          <NavItem id="results" label="Scores" icon={BarChart3} />
+          <NavItem id="keys" label="Answer Keys" icon={Key} />
+          <NavItem id="settings" label="Settings" icon={Settings} />
         </nav>
-        <div className="p-6 text-[11px] opacity-50">
-          v2.4.0 Professional Edition
+
+        <div className="p-4 border-t border-[var(--color-border)]">
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5">
+            <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-xs font-bold text-white border border-white/10">
+              {currentUser.name.charAt(0)}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-white truncate">{currentUser.name}</p>
+              <p className="text-[10px] text-[var(--color-text-dim)] truncate">admin@eduai.com</p>
+            </div>
+            <button 
+              onClick={logout}
+              className="p-2 text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
+              title="Logout"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden">
-        <header className="h-[64px] bg-white border-b border-slate-200 flex items-center justify-between px-8 shrink-0">
-          <div>
-            <span className="text-slate-500">{currentUser.role === 'admin' ? 'Admin View' : 'Participant View'} / </span>
-            <strong className="font-semibold text-slate-900">{activeTabTitle}</strong>
+      <main className="flex-1 ml-64 flex flex-col min-h-screen">
+        {/* Header */}
+        <header className="h-16 border-b border-[var(--color-border)] flex items-center justify-between px-8 sticky top-0 bg-[var(--color-bg-deep)]/80 backdrop-blur-md z-40">
+          <div className="relative w-96 group">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)] group-focus-within:text-[var(--color-accent-blue)] transition-colors" />
+            <input 
+              type="text" 
+              placeholder="Search evaluations, documents, or students..." 
+              className="w-full bg-white/5 border border-transparent focus:border-[var(--color-accent-blue)]/30 focus:bg-white/[0.07] rounded-full py-1.5 pl-10 pr-4 text-sm transition-all outline-none"
+            />
           </div>
-          
+
           <div className="flex items-center gap-4">
-            <div className="text-right flex items-center gap-4">
-              <div className="text-right">
-                <div className="font-semibold text-slate-900 leading-tight">{currentUser.name}</div>
-                <div className={`px-2.5 py-1 rounded text-[11px] font-bold uppercase mt-0.5 inline-block ${currentUser.role === 'admin' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>
-                  RBAC: {currentUser.role === 'admin' ? 'SUPER_ADMIN' : 'USER'}
-                </div>
-              </div>
-              <Button variant="outline" size="sm" onClick={logout} className="ml-2">Logout</Button>
+            <button className="p-2 text-[var(--color-text-dim)] hover:text-white transition-colors relative">
+              <Bell className="w-5 h-5" />
+              <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-[var(--color-bg-deep)]" />
+            </button>
+            <div className="h-6 w-[1px] bg-[var(--color-border)] mx-2" />
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)] bg-white/5 px-3 py-1.5 rounded-full border border-white/5">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+              System Online
             </div>
           </div>
         </header>
 
-        <div className="flex-1 overflow-auto p-8">
+        {/* Content Area */}
+        <div className="flex-1 p-8 space-y-8 max-w-7xl">
           {activeTab === 'dashboard' ? (
             currentUser.role === 'admin' ? (
               <AdminDashboard store={store} />
             ) : (
               <UserDashboard store={store} />
             )
+          ) : activeTab === 'library' ? (
+            <FileManager store={store} />
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center text-slate-500">
-              <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-                <span className="text-2xl">🚧</span>
+            <div className="h-full flex flex-col items-center justify-center py-20 text-center">
+              <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6">
+                <Settings className="w-8 h-8 text-[var(--color-text-dim)]" />
               </div>
-              <h2 className="text-xl font-bold text-slate-800 tracking-tight mb-2">Coming Soon</h2>
-              <p className="max-w-sm">
-                The mock "{activeTabTitle}" functionality has not been implemented yet. To interact with the app, please use the <strong>Dashboard</strong> tab.
+              <h2 className="text-xl font-bold text-white mb-2">Module Under Construction</h2>
+              <p className="text-[var(--color-text-secondary)] max-w-md">
+                We're currently refining this section to provide a more robust experience. Check back soon for updates.
               </p>
-              <Button onClick={() => setActiveTab('dashboard')} className="mt-6" variant="outline">
+              <button 
+                onClick={() => setActiveTab('dashboard')} 
+                className="btn-secondary mt-8"
+              >
                 Return to Dashboard
-              </Button>
+              </button>
             </div>
           )}
         </div>
