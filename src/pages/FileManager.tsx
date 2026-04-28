@@ -16,11 +16,23 @@ import {
   ChevronRight,
   Eye,
   Trash2,
-  Save
+  Save,
+  Folder,
+  FolderPlus,
+  MoreVertical,
+  ChevronLeft,
+  Edit2,
+  Move,
+  ClipboardCheck,
+  ListTodo,
+  Play
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateQuestionsFromText } from '../services/geminiService';
 import { supabase } from '../lib/supabase';
+import { Modal } from '../components/modal/Modal';
+import { ConfirmationModal } from '../components/modal/ConfirmationModal';
+import { FileItem } from '../components/ui/FileManager/FileItem';
 
 interface GeneratedQuestion {
   id: string;
@@ -29,11 +41,73 @@ interface GeneratedQuestion {
   correctAnswerIndex: number;
 }
 
+interface QuizType {
+  id: string;
+  title: string;
+  questions: GeneratedQuestion[];
+  folderId: string | null;
+  createdAt: string;
+}
+
+interface FolderType {
+  id: string;
+  name: string;
+}
+
+interface FileType {
+  id: string;
+  name: string;
+  size: string;
+  status: 'uploaded' | 'processing' | 'completed';
+  folderId: string | null;
+}
+
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser } = store;
-  const [files, setFiles] = useState<{ id: string, name: string, size: string, status: 'uploaded' | 'processing' | 'completed' }[]>([
-    { id: '1', name: 'Biology_Module_3.pdf', size: '2.4 MB', status: 'completed' },
+  
+  // File System State
+  const [folders, setFolders] = useState<FolderType[]>([
+    { id: 'f1', name: 'Science' },
+    { id: 'f2', name: 'History' }
   ]);
+  const [files, setFiles] = useState<FileType[]>([
+    { id: '1', name: 'Biology_Module_3.pdf', size: '2.4 MB', status: 'completed', folderId: 'f1' },
+  ]);
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+
+  // Quiz Management State
+  const [quizFolders, setQuizFolders] = useState<FolderType[]>([
+    { id: 'qf1', name: 'Exams 2024' }
+  ]);
+  const [quizzes, setQuizzes] = useState<QuizType[]>([
+    { 
+      id: 'q1', 
+      title: 'Cell Biology Midterm', 
+      folderId: 'qf1',
+      createdAt: '2024-04-20',
+      questions: [
+        { id: '1', text: 'What is the powerhouse of the cell?', options: ['Nucleus', 'Mitochondria', 'Ribosome', 'Vacuole'], correctAnswerIndex: 1 },
+        { id: '2', text: 'Which process produces energy in cells?', options: ['Mitosis', 'Respiration', 'Osmosis', 'Diffusion'], correctAnswerIndex: 1 }
+      ]
+    }
+  ]);
+  const [selectedQuiz, setSelectedQuiz] = useState<QuizType | null>(null);
+  const [activeTestId, setActiveTestId] = useState<string | null>('q1');
+  const [currentQuizFolderId, setCurrentQuizFolderId] = useState<string | null>(null);
+  
+  // Modal states
+  const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
+  const [isGenConfirmOpen, setIsGenConfirmOpen] = useState(false);
+  const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
+  const [pendingFileToGen, setPendingFileToGen] = useState<string | null>(null);
+  const [editingFolder, setEditingFolder] = useState<FolderType | null>(null);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
+  const [movingFile, setMovingFile] = useState<FileType | null>(null);
+  const [activateConfig, setActivateConfig] = useState({ title: '', rules: '', time: '20' });
+  const [targetQuiz, setTargetQuiz] = useState<QuizType | null>(null);
+
   const [isUploading, setIsUploading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -69,11 +143,12 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       if (uploadError) throw uploadError;
 
-      const newFile = {
+      const newFile: FileType = {
         id: Math.random().toString(36).substring(7),
         name: file.name,
         size: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
-        status: 'uploaded' as const
+        status: 'uploaded',
+        folderId: currentFolderId
       };
       setFiles(prev => [newFile, ...prev]);
       toast({
@@ -89,8 +164,15 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   };
 
   const startAIGeneration = (fileName: string) => {
+    setPendingFileToGen(fileName);
+    setIsGenConfirmOpen(true);
+  };
+
+  const confirmGeneration = () => {
+    if (!pendingFileToGen) return;
+    setIsGenConfirmOpen(false);
     setIsGenerating(true);
-    setActiveFileName(fileName);
+    setActiveFileName(pendingFileToGen);
     setGenerationStep(0);
     setResults([]);
     
@@ -101,7 +183,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         setGenerationStep(currentStep);
       } else {
         clearInterval(interval);
-        finishGeneration(fileName);
+        finishGeneration(pendingFileToGen);
+        setPendingFileToGen(null);
       }
     }, 1000);
   };
@@ -127,12 +210,85 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
+  const handleCreateFolder = () => {
+    if (!newFolderName.trim()) return;
+    const newFolder: FolderType = {
+      id: Math.random().toString(36).substring(7),
+      name: newFolderName.trim()
+    };
+    setFolders([...folders, newFolder]);
+    setNewFolderName('');
+    setIsFolderModalOpen(false);
+    toast({ type: 'success', title: 'Folder Created', description: `"${newFolder.name}" has been added.` });
+  };
+
+  const handleRenameFolder = () => {
+    if (!editingFolder || !newFolderName.trim()) return;
+    setFolders(folders.map(f => f.id === editingFolder.id ? { ...f, name: newFolderName.trim() } : f));
+    setIsRenameModalOpen(false);
+    setEditingFolder(null);
+    setNewFolderName('');
+    toast({ type: 'success', title: 'Folder Renamed', description: 'Changes saved successfully.' });
+  };
+
+  const handleMoveFile = (folderId: string | null) => {
+    if (!movingFile) return;
+    setFiles(files.map(f => f.id === movingFile.id ? { ...f, folderId } : f));
+    setIsMoveModalOpen(false);
+    setMovingFile(null);
+    toast({ type: 'success', title: 'File Moved', description: `Moved to ${folderId ? folders.find(f => f.id === folderId)?.name : 'Root'}.` });
+  };
+
+  const handleDeleteFolder = (id: string) => {
+    setFolders(folders.filter(f => f.id !== id));
+    setFiles(files.map(f => f.folderId === id ? { ...f, folderId: null } : f));
+    toast({ type: 'info', title: 'Folder Deleted', description: 'Files have been moved to library root.' });
+  };
+
+  const handleDeleteQuiz = (id: string) => {
+    setQuizzes(quizzes.filter(q => q.id !== id));
+    if (selectedQuiz?.id === id) setSelectedQuiz(null);
+    toast({ type: 'info', title: 'Quiz Deleted', description: 'The quiz has been removed from your library.' });
+  };
+
+  const handleSetAsTest = (quiz: QuizType) => {
+    setTargetQuiz(quiz);
+    setActivateConfig({
+      title: quiz.title,
+      rules: '1. No cheating. 2. Stay focused. 3. System will auto-submit.',
+      time: '20'
+    });
+    setIsActivateModalOpen(true);
+  };
+
+  const confirmActivation = () => {
+    if (!targetQuiz) return;
+    
+    const quizData = {
+      id: targetQuiz.id,
+      title: activateConfig.title,
+      questions: targetQuiz.questions,
+      durationSeconds: parseInt(activateConfig.time) * 60,
+      rules: activateConfig.rules,
+      createdAt: Date.now()
+    };
+
+    store.setActiveTest(quizData);
+    setActiveTestId(targetQuiz.id);
+    setIsActivateModalOpen(false);
+    
+    toast({ 
+      type: 'success', 
+      title: 'Assessment Deployed', 
+      description: `"${activateConfig.title}" is now live for all students.` 
+    });
+  };
+
   const handleSaveQuiz = async () => {
     if (!currentUser || results.length === 0) return;
     setIsSaving(true);
 
     try {
-      // 1. Insert Quiz
       const { data: quizData, error: quizError } = await supabase
         .from('quizzes')
         .insert({
@@ -145,7 +301,6 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       if (quizError) throw quizError;
 
-      // 2. Insert Questions
       const questionsToInsert = results.map(q => ({
         quiz_id: quizData.id,
         text: q.text,
@@ -159,6 +314,16 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       if (qError) throw qError;
 
+      // Update local state
+      const newQuiz: QuizType = {
+        id: quizData.id,
+        title: activeFileName.split('.')[0],
+        questions: results,
+        folderId: currentQuizFolderId,
+        createdAt: new Date().toISOString().split('T')[0]
+      };
+      setQuizzes([newQuiz, ...quizzes]);
+
       toast({
         type: 'success',
         title: 'Quiz Saved',
@@ -171,6 +336,14 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       setIsSaving(false);
     }
   };
+
+  const currentFolder = folders.find(f => f.id === currentFolderId);
+  const filteredFolders = currentFolderId === null ? folders : [];
+  const filteredFiles = files.filter(f => f.folderId === currentFolderId);
+
+  const currentQuizFolder = quizFolders.find(f => f.id === currentQuizFolderId);
+  const filteredQuizFolders = currentQuizFolderId === null ? quizFolders : [];
+  const filteredQuizzes = quizzes.filter(q => q.folderId === currentQuizFolderId);
 
   return (
     <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -194,42 +367,113 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* File List */}
-        <div className="lg:col-span-4 space-y-6">
-          <div className="flex items-center justify-between border-b border-white/5 pb-4">
-            <h2 className="font-bold text-white flex items-center gap-2">
-              <FileUp className="w-4 h-4 text-[var(--color-accent-blue)]" />
-              Your Library
-            </h2>
-            <Badge>{files.length}</Badge>
-          </div>
-          
-          <div className="space-y-3">
-            {files.map(file => (
-              <Card 
-                key={file.id} 
-                className={`p-4 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group ${results.length > 0 && file.status === 'processing' ? 'ring-1 ring-[var(--color-accent-blue)]' : ''}`}
-                onClick={() => !isGenerating && startAIGeneration(file.name)}
+        {/* Sidebar Library */}
+        <div className="lg:col-span-4 space-y-8 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
+          {/* Documents Section */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-white/5 pb-4">
+              <h2 className="font-bold text-white flex items-center gap-2">
+                <FileUp className="w-4 h-4 text-[var(--color-accent-blue)]" />
+                Documents
+              </h2>
+              <Button variant="secondary" size="sm" onClick={() => setIsFolderModalOpen(true)}>
+                <FolderPlus className="w-3 h-3" />
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold">
+              <button 
+                onClick={() => setCurrentFolderId(null)}
+                className={`${currentFolderId === null ? 'text-[var(--color-accent-blue)]' : 'text-[var(--color-text-dim)] hover:text-white'} transition-colors`}
               >
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center flex-shrink-0 group-hover:bg-[var(--color-accent-blue)]/10 transition-colors">
-                    <FileText className="w-5 h-5 text-[var(--color-text-dim)] group-hover:text-[var(--color-accent-blue)]" />
+                Root
+              </button>
+              {currentFolderId && (
+                <>
+                  <ChevronRight className="w-3 h-3 text-[var(--color-text-dim)]" />
+                  <span className="text-[var(--color-accent-blue)]">{currentFolder?.name}</span>
+                </>
+              )}
+            </div>
+            
+            <div className="space-y-3">
+              {filteredFolders.map(folder => (
+                <Card 
+                  key={folder.id} 
+                  onClick={() => setCurrentFolderId(folder.id)}
+                  className="p-3 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group bg-white/[0.01]"
+                >
+                  <div className="flex items-center gap-3">
+                    <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
+                    <span className="text-sm font-bold text-white truncate">{folder.name}</span>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-white truncate">{file.name}</p>
-                    <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-wider mt-1">{file.size} // {file.status}</p>
-                  </div>
-                  <div className="flex-shrink-0">
-                    <ChevronRight className="w-4 h-4 text-[var(--color-text-dim)]" />
-                  </div>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              ))}
+
+              {filteredFiles.map(file => (
+                <FileItem 
+                  key={file.id}
+                  file={file}
+                  isActive={activeFileName === file.name && isGenerating}
+                  onSelect={startAIGeneration}
+                  onMove={(f) => { setMovingFile(f); setIsMoveModalOpen(true); }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Quizzes Section */}
+          <div className="space-y-4 pt-4 border-t border-white/5">
+            <div className="flex items-center justify-between border-b border-white/5 pb-4">
+              <h2 className="font-bold text-white flex items-center gap-2">
+                <ListTodo className="w-4 h-4 text-emerald-500" />
+                Saved Quizzes
+              </h2>
+              <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">{quizzes.length}</Badge>
+            </div>
+
+            <div className="space-y-3">
+              {quizzes.map(quiz => {
+                const isActiveTest = activeTestId === quiz.id;
+                return (
+                  <Card 
+                    key={quiz.id}
+                    onClick={() => { setSelectedQuiz(quiz); setResults([]); }}
+                    className={`p-4 border-white/5 hover:border-emerald-500/30 transition-all cursor-pointer group ${selectedQuiz?.id === quiz.id ? 'ring-1 ring-emerald-500 bg-emerald-500/5' : ''}`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${isActiveTest ? 'bg-emerald-500 text-white' : 'bg-white/5 text-[var(--color-text-dim)] group-hover:bg-emerald-500/10'}`}>
+                        <ClipboardCheck className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-white truncate">{quiz.title}</p>
+                        <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-wider mt-1">{quiz.questions.length} Qs // {quiz.createdAt}</p>
+                      </div>
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); handleSetAsTest(quiz); }}
+                          className={`p-1.5 rounded-md ${isActiveTest ? 'text-emerald-400 bg-emerald-400/10' : 'text-[var(--color-text-dim)] hover:text-emerald-400 hover:bg-white/5'}`}
+                          title="Set as Active Test"
+                        >
+                          <Play className="w-3 h-3" />
+                        </button>
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); handleDeleteQuiz(quiz.id); }}
+                          className="p-1.5 text-[var(--color-text-dim)] hover:text-red-400 hover:bg-red-400/5 rounded-md"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* AI Workspace */}
-        <div className="lg:col-span-8">
+        {/* Workspace Area */}
+        <div className="lg:col-span-8 h-full min-h-[60vh]">
           <AnimatePresence mode="wait">
             {isGenerating ? (
               <motion.div 
@@ -245,63 +489,59 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   </div>
                   <div className="absolute inset-0 bg-[var(--color-accent-blue)]/20 blur-2xl rounded-full -z-10" />
                 </div>
-                
                 <h3 className="text-xl font-bold text-white mb-6">AI Engine Active</h3>
-                
-                <div className="w-full max-w-sm space-y-4">
+                <div className="w-full max-w-sm space-y-4 text-center">
                   <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                    <motion.div 
-                      className="h-full bg-[var(--color-accent-blue)]"
-                      initial={{ width: 0 }}
-                      animate={{ width: `${(generationStep + 1) / steps.length * 100}%` }}
-                    />
+                    <motion.div className="h-full bg-[var(--color-accent-blue)]" initial={{ width: 0 }} animate={{ width: `${(generationStep + 1) / steps.length * 100}%` }} />
                   </div>
-                  <p className="text-center text-xs font-mono text-[var(--color-text-dim)] uppercase tracking-widest">
-                    {steps[generationStep]}
-                  </p>
+                  <p className="text-xs font-mono text-[var(--color-text-dim)] uppercase tracking-widest">{steps[generationStep]}</p>
                 </div>
               </motion.div>
-            ) : results.length > 0 ? (
+            ) : (results.length > 0 || selectedQuiz) ? (
               <motion.div 
-                key="results"
+                key={selectedQuiz?.id || 'new-gen'}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-6"
               >
                 <div className="flex items-center justify-between border-b border-white/5 pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 bg-emerald-500/10 rounded-lg border border-emerald-500/20">
-                      <Sparkles className="w-4 h-4 text-emerald-500" />
+                    <div className={`p-2 rounded-lg border ${results.length > 0 ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-white/5 border-white/10'}`}>
+                      {results.length > 0 ? <Sparkles className="w-4 h-4 text-emerald-500" /> : <Eye className="w-4 h-4 text-white" />}
                     </div>
                     <div>
-                      <h2 className="font-bold text-white leading-tight">Generated Content</h2>
-                      <p className="text-[10px] text-emerald-500 uppercase tracking-widest font-bold">
-                        {detectedAnswers ? 'Only Questions Extracted (Answers Found in Doc)' : 'Questions & Answer Key Produced'}
+                      <h2 className="font-bold text-white leading-tight">{selectedQuiz?.title || 'Newly Generated Questions'}</h2>
+                      <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-widest font-bold">
+                        {results.length > 0 ? 'Review and save to your library' : 'Viewing saved content'}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Button variant="secondary" size="sm" disabled={isSaving}>
-                      <Settings2 className="w-3 h-3" />
-                      Refine
-                    </Button>
+                  {results.length > 0 && (
+                    <div className="flex items-center gap-3">
+                      <Button variant="secondary" size="sm" disabled={isSaving}>
+                        <Settings2 className="w-3 h-3" />
+                        Refine
+                      </Button>
+                      <Button size="sm" onClick={handleSaveQuiz} disabled={isSaving}>
+                        {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                        {isSaving ? 'Saving...' : 'Save to Library'}
+                      </Button>
+                    </div>
+                  )}
+                  {selectedQuiz && (
                     <Button 
                       size="sm" 
-                      onClick={handleSaveQuiz} 
-                      disabled={isSaving}
+                      onClick={() => handleSetAsTest(selectedQuiz)}
+                      className={activeTestId === selectedQuiz.id ? 'bg-emerald-600' : ''}
                     >
-                      {isSaving ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Save className="w-3 h-3" />
-                      )}
-                      {isSaving ? 'Saving...' : 'Save as Quiz'}
+                      <Play className="w-3 h-3" />
+                      {activeTestId === selectedQuiz.id ? 'Active Test' : 'Set as Test'}
                     </Button>
-                  </div>
+                  )}
                 </div>
 
-                <div className="space-y-4">
-                  {results.map((q, idx) => (
+                <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
+                  {(results.length > 0 ? results : selectedQuiz?.questions || []).map((q, idx) => (
                     <Card key={q.id} className="p-6 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-colors relative group">
                       <div className="flex gap-6">
                         <span className="font-mono text-xs text-[var(--color-text-dim)] mt-1">{String(idx + 1).padStart(2, '0')}</span>
@@ -309,24 +549,12 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                           <p className="text-sm font-bold text-white leading-relaxed">{q.text}</p>
                           <div className="grid grid-cols-2 gap-3">
                             {q.options.map((opt, oIdx) => (
-                              <div 
-                                key={oIdx} 
-                                className={`text-[11px] px-3 py-2 rounded-lg border flex items-center justify-between ${
-                                  oIdx === q.correctAnswerIndex 
-                                    ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400 font-bold' 
-                                    : 'border-white/5 bg-white/5 text-[var(--color-text-secondary)]'
-                                }`}
-                              >
+                              <div key={oIdx} className={`text-[11px] px-3 py-2 rounded-lg border flex items-center justify-between ${oIdx === q.correctAnswerIndex ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400 font-bold' : 'border-white/5 bg-white/5 text-[var(--color-text-secondary)]'}`}>
                                 <span>{opt}</span>
                                 {oIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
                               </div>
                             ))}
                           </div>
-                        </div>
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button className="p-2 text-red-400 hover:bg-red-400/10 rounded-lg">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
                         </div>
                       </div>
                     </Card>
@@ -336,24 +564,145 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             ) : (
               <div className="h-full flex flex-col items-center justify-center py-24 text-center glass-card bg-white/[0.01] border-dashed border-white/10 rounded-2xl">
                 <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6 border border-white/5 shadow-xl">
-                  <FileUp className="w-8 h-8 text-[var(--color-text-dim)]" />
+                  <Eye className="w-8 h-8 text-[var(--color-text-dim)]" />
                 </div>
-                <h3 className="text-lg font-bold text-white mb-2">No Document Selected</h3>
+                <h3 className="text-lg font-bold text-white mb-2">Workspace Empty</h3>
                 <p className="text-[var(--color-text-secondary)] text-sm max-w-xs mx-auto">
-                  Select a document from your library to start the AI question generation process.
+                  Select a document to generate questions, or a saved quiz to preview its content.
                 </p>
-                <button 
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-8 text-xs font-bold text-[var(--color-accent-blue)] uppercase tracking-widest hover:underline flex items-center gap-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  Upload new file
-                </button>
               </div>
             )}
           </AnimatePresence>
         </div>
       </div>
+      {/* Modals */}
+      <Modal 
+        isOpen={isFolderModalOpen} 
+        onClose={() => setIsFolderModalOpen(false)}
+        title="Create New Folder"
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Folder Name</Label>
+            <Input 
+              placeholder="e.g., Mathematics" 
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button variant="secondary" onClick={() => setIsFolderModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreateFolder}>Create Folder</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal 
+        isOpen={isRenameModalOpen} 
+        onClose={() => setIsRenameModalOpen(false)}
+        title="Rename Folder"
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>New Folder Name</Label>
+            <Input 
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button variant="secondary" onClick={() => setIsRenameModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleRenameFolder}>Save Changes</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal 
+        isOpen={isMoveModalOpen} 
+        onClose={() => setIsMoveModalOpen(false)}
+        title="Move to Folder"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--color-text-dim)]">Select target folder for <strong>{movingFile?.name}</strong>:</p>
+          <div className="space-y-2">
+            <button 
+              onClick={() => handleMoveFile(null)}
+              className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
+            >
+              <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center group-hover:bg-[var(--color-accent-blue)]/10 transition-colors">
+                <FileUp className="w-4 h-4 text-[var(--color-text-dim)] group-hover:text-[var(--color-accent-blue)]" />
+              </div>
+              <span className="text-sm font-bold text-white">Library Root</span>
+            </button>
+            
+            {folders.map(folder => (
+              <button 
+                key={folder.id}
+                onClick={() => handleMoveFile(folder.id)}
+                className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
+              >
+                <div className="w-8 h-8 rounded-lg bg-[var(--color-accent-blue)]/5 flex items-center justify-center group-hover:bg-[var(--color-accent-blue)]/10 transition-colors">
+                  <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
+                </div>
+                <span className="text-sm font-bold text-white">{folder.name}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end pt-4">
+            <Button variant="secondary" onClick={() => setIsMoveModalOpen(false)}>Cancel</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmationModal
+        isOpen={isGenConfirmOpen}
+        onClose={() => setIsGenConfirmOpen(false)}
+        onConfirm={confirmGeneration}
+        title="Generate AI Questions?"
+        description={`You are about to analyze "${pendingFileToGen}" using Gemini AI. This process will extract content and generate professional assessment questions.`}
+        confirmText="Start Analysis"
+        cancelText="Cancel"
+      />
+      <Modal 
+        isOpen={isActivateModalOpen} 
+        onClose={() => setIsActivateModalOpen(false)}
+        title="Deploy Assessment"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--color-text-dim)]">Configure the examination details for students.</p>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Test Title</Label>
+              <Input 
+                value={activateConfig.title}
+                onChange={(e) => setActivateConfig({ ...activateConfig, title: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Rules & Instructions</Label>
+              <textarea 
+                className="w-full h-24 p-3 rounded-xl border border-white/5 bg-white/[0.02] text-sm text-white placeholder:text-[var(--color-text-dim)] focus:outline-none focus:ring-1 focus:ring-[var(--color-accent-blue)]/30"
+                value={activateConfig.rules}
+                onChange={(e) => setActivateConfig({ ...activateConfig, rules: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Duration (Minutes)</Label>
+              <Input 
+                type="number"
+                value={activateConfig.time}
+                onChange={(e) => setActivateConfig({ ...activateConfig, time: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button variant="secondary" onClick={() => setIsActivateModalOpen(false)}>Cancel</Button>
+            <Button onClick={confirmActivation}>Activate & Deploy</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

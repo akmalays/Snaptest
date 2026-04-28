@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'user';
+export type Role = 'admin' | 'student';
 
 export interface User {
   id: string;
@@ -18,6 +18,7 @@ export interface Quiz {
   title: string;
   questions: Question[];
   durationSeconds: number;
+  rules?: string;
   createdAt: number;
 }
 

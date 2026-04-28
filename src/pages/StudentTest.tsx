@@ -15,49 +15,20 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-interface Question {
-  id: string;
-  text: string;
-  options: string[];
-  correctAnswerIndex: number;
-}
-
-const DUMMY_QUIZ = {
-  title: "Machine Learning Fundamentals",
-  timeLimit: 20 * 60, // 20 minutes in seconds
-  questions: [
-    {
-      id: '1',
-      text: "Which of the following optimization algorithms is best suited for training deep neural networks with sparse gradients, such as those frequently encountered in Natural Language Processing tasks?",
-      options: [
-        "Stochastic Gradient Descent (SGD) with Momentum",
-        "Root Mean Square Propagation (RMSprop)",
-        "Adaptive Moment Estimation (Adam) or SparseAdam",
-        "Limited-memory BFGS (L-BFGS)"
-      ],
-      correctAnswerIndex: 2
-    },
-    {
-      id: '2',
-      text: "In the context of Overfitting, what does 'Regularization' primarily aim to achieve?",
-      options: [
-        "Increase the model's complexity to fit more data points",
-        "Penalize large weights to prevent the model from becoming too complex",
-        "Automatically select the most important features in the dataset",
-        "Reduce the training time by simplifying the loss function"
-      ],
-      correctAnswerIndex: 1
-    }
-  ]
-};
-
 export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
+  const { activeTest } = store;
   const [testStarted, setTestStarted] = useState(false);
   const [testCompleted, setTestCompleted] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [timeLeft, setTimeLeft] = useState(DUMMY_QUIZ.timeLimit);
+  const [timeLeft, setTimeLeft] = useState(activeTest?.durationSeconds || 0);
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (activeTest) {
+      setTimeLeft(activeTest.durationSeconds);
+    }
+  }, [activeTest]);
 
   const handleFinishTest = useCallback(() => {
     setTestCompleted(true);
@@ -88,11 +59,25 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const currentQuestion = DUMMY_QUIZ.questions[currentQuestionIndex];
-  const progress = ((currentQuestionIndex + 1) / DUMMY_QUIZ.questions.length) * 100;
+  if (!activeTest) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-6">
+        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center border border-white/10">
+          <Clock className="w-10 h-10 text-[var(--color-text-dim)]" />
+        </div>
+        <div>
+          <h2 className="text-2xl font-bold text-white mb-2">No Active Assessment</h2>
+          <p className="text-[var(--color-text-secondary)]">Please contact your administrator to deploy a test.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const currentQuestion = activeTest.questions[currentQuestionIndex];
+  const progress = ((currentQuestionIndex + 1) / activeTest.questions.length) * 100;
 
   if (testCompleted) {
-    const correctCount = DUMMY_QUIZ.questions.filter(q => answers[q.id] === q.correctAnswerIndex).length;
+    const correctCount = activeTest.questions.filter(q => answers[q.id] === q.correctAnswerIndex).length;
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="w-24 h-24 bg-emerald-500/10 rounded-full flex items-center justify-center border border-emerald-500/20 shadow-[0_0_50px_rgba(16,185,129,0.2)]">
@@ -100,16 +85,16 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
         </div>
         <div>
           <h2 className="text-3xl font-bold text-white mb-2">Test Completed!</h2>
-          <p className="text-[var(--color-text-secondary)]">You've finished the "{DUMMY_QUIZ.title}" assessment.</p>
+          <p className="text-[var(--color-text-secondary)]">You've finished the "{activeTest.title}" assessment.</p>
         </div>
         <div className="grid grid-cols-2 gap-4 w-full max-w-md">
           <Card className="p-6 border-white/5 bg-white/[0.02]">
             <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Score</p>
-            <p className="text-2xl font-bold text-white">{Math.round((correctCount / DUMMY_QUIZ.questions.length) * 100)}%</p>
+            <p className="text-2xl font-bold text-white">{Math.round((correctCount / activeTest.questions.length) * 100)}%</p>
           </Card>
           <Card className="p-6 border-white/5 bg-white/[0.02]">
             <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Correct</p>
-            <p className="text-2xl font-bold text-emerald-400">{correctCount} / {DUMMY_QUIZ.questions.length}</p>
+            <p className="text-2xl font-bold text-emerald-400">{correctCount} / {activeTest.questions.length}</p>
           </Card>
         </div>
         <Button onClick={() => window.location.reload()} variant="secondary">
@@ -126,8 +111,8 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
           <div className="w-16 h-16 bg-[var(--color-accent-blue)]/10 rounded-2xl flex items-center justify-center mx-auto border border-[var(--color-accent-blue)]/20">
             <Layout className="w-8 h-8 text-[var(--color-accent-blue)]" />
           </div>
-          <h1 className="text-3xl font-bold text-white">{DUMMY_QUIZ.title}</h1>
-          <p className="text-[var(--color-text-secondary)]">This assessment covers basic to intermediate machine learning concepts.</p>
+          <h1 className="text-3xl font-bold text-white">{activeTest.title}</h1>
+          <p className="text-[var(--color-text-secondary)]">Ready to begin your evaluation?</p>
         </div>
 
         <Card className="p-8 border-white/5 bg-white/[0.02] space-y-6">
@@ -136,20 +121,23 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
               <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-bold">Total Questions</p>
               <div className="flex items-center gap-2 text-white font-semibold">
                 <Layout className="w-4 h-4 text-[var(--color-accent-blue)]" />
-                {DUMMY_QUIZ.questions.length} Items
+                {activeTest.questions.length} Items
               </div>
             </div>
             <div className="space-y-1">
               <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-bold">Time Limit</p>
               <div className="flex items-center gap-2 text-white font-semibold">
                 <Clock className="w-4 h-4 text-amber-400" />
-                {DUMMY_QUIZ.timeLimit / 60} Minutes
+                {activeTest.durationSeconds / 60} Minutes
               </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/10 text-xs text-amber-200/80 leading-relaxed">
-            <strong>Note:</strong> The test will automatically submit when the timer expires. Ensure you have a stable internet connection before starting.
+          <div className="p-6 rounded-xl bg-amber-500/5 border border-amber-500/10 space-y-3">
+            <p className="text-[10px] uppercase tracking-widest text-amber-500 font-bold">Instructions & Rules</p>
+            <p className="text-xs text-amber-200/80 leading-relaxed whitespace-pre-line">
+              {activeTest.rules || "No specific rules provided. Good luck!"}
+            </p>
           </div>
 
           <Button className="w-full py-6 text-lg" onClick={() => setTestStarted(true)}>
@@ -163,13 +151,13 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   return (
     <div className="fixed inset-0 bg-[#0f172a] z-[100] flex flex-col font-sans overflow-hidden">
       {/* Header */}
-      <header className="h-20 border-b border-white/5 flex items-center justify-between px-10 bg-[#0f172a]">
+      <header className="h-20 border-b border-white/5 flex items-center justify-between px-10 bg-[#0f172a] flex-shrink-0">
         <button className="flex items-center gap-2 text-[var(--color-text-dim)] hover:text-white transition-colors" onClick={() => setTestStarted(false)}>
           <X className="w-5 h-5" />
           <span className="text-sm font-medium">Exit Quiz</span>
         </button>
         
-        <h2 className="text-lg font-bold text-white tracking-tight">{DUMMY_QUIZ.title}</h2>
+        <h2 className="text-lg font-bold text-white tracking-tight truncate max-w-[40%]">{activeTest.title}</h2>
 
         <div className="flex items-center gap-3 bg-white/5 px-4 py-2 rounded-xl border border-white/10 shadow-lg">
           <Timer className={`w-5 h-5 ${timeLeft < 60 ? 'text-red-500 animate-pulse' : 'text-amber-400'}`} />
@@ -179,13 +167,33 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
         </div>
       </header>
 
+      {/* Rules Marquee */}
+      {activeTest.rules && (
+        <div className="h-8 bg-amber-500/5 border-b border-amber-500/10 flex items-center overflow-hidden whitespace-nowrap">
+          <motion.div 
+            initial={{ x: "100%" }}
+            animate={{ x: "-100%" }}
+            transition={{ 
+              repeat: Infinity, 
+              duration: 30, 
+              ease: "linear" 
+            }}
+            className="flex items-center gap-8 text-[10px] font-bold uppercase tracking-widest text-amber-400/80"
+          >
+            <span>IMPORTANT RULES: {activeTest.rules.replace(/\n/g, ' • ')}</span>
+            <span>IMPORTANT RULES: {activeTest.rules.replace(/\n/g, ' • ')}</span>
+            <span>IMPORTANT RULES: {activeTest.rules.replace(/\n/g, ' • ')}</span>
+          </motion.div>
+        </div>
+      )}
+
       {/* Main Content */}
       <main className="flex-1 flex flex-col items-center justify-center p-8 overflow-y-auto">
         <div className="w-full max-w-4xl space-y-12">
           {/* Progress */}
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs font-mono tracking-widest text-[var(--color-text-dim)]">
-              <span>Question {currentQuestionIndex + 1} of {DUMMY_QUIZ.questions.length}</span>
+              <span>Question {currentQuestionIndex + 1} of {activeTest.questions.length}</span>
               <span>{Math.round(progress)}%</span>
             </div>
             <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
@@ -250,7 +258,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
             Previous
           </Button>
 
-          {currentQuestionIndex === DUMMY_QUIZ.questions.length - 1 ? (
+          {currentQuestionIndex === activeTest.questions.length - 1 ? (
             <Button className="px-10 bg-emerald-600 hover:bg-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)]" onClick={handleFinishTest}>
               Submit Assessment
             </Button>
