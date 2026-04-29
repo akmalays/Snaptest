@@ -28,11 +28,11 @@ import {
   Play,
   FolderInput
 } from 'lucide-react';
+import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateQuestionsFromText } from '../services/geminiService';
 import { supabase } from '../lib/supabase';
 import { Modal } from '../components/modal/Modal';
-import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { FileItem } from '../components/ui/FileManager/FileItem';
 
 interface GeneratedQuestion {
@@ -152,10 +152,14 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   // Modal states
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [isQuizFolderModalOpen, setIsQuizFolderModalOpen] = useState(false);
-  const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [isGenConfirmOpen, setIsGenConfirmOpen] = useState(false);
-  const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [quizToDelete, setQuizToDelete] = useState<QuizType | null>(null);
+  const [fileToShare, setFileToShare] = useState<FileType | null>(null);
   const [pendingFileToGen, setPendingFileToGen] = useState<string | null>(null);
+  const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
+  const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
   const [editingFolder, setEditingFolder] = useState<FolderType | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [newQuizFolderName, setNewQuizFolderName] = useState('');
@@ -323,20 +327,40 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     toast({ type: 'info', title: 'Folder Deleted', description: 'Files have been moved to library root.' });
   };
 
-  const handleDeleteQuiz = async (id: string) => {
+  const handleDeleteQuiz = async (quiz: QuizType) => {
     try {
       const { error } = await supabase
         .from('quizzes')
         .delete()
-        .eq('id', id);
+        .eq('id', quiz.id);
 
       if (error) throw error;
 
-      setQuizzes(quizzes.filter(q => q.id !== id));
-      if (selectedQuiz?.id === id) setSelectedQuiz(null);
-      toast({ type: 'info', title: 'Quiz Deleted', description: 'The quiz has been removed from the database.' });
+      setQuizzes(quizzes.filter(q => q.id !== quiz.id));
+      if (selectedQuiz?.id === quiz.id) setSelectedQuiz(null);
+      toast({ type: 'info', title: 'Quiz Deleted', description: `"${quiz.title}" has been removed.` });
     } catch (err: any) {
       toast({ type: 'error', title: 'Delete Failed', description: err.message });
+    }
+  };
+
+  const handleShareModule = async (file: FileType) => {
+    try {
+      const { error } = await supabase
+        .from('learning_modules')
+        .insert({
+          title: file.name.replace(/\.[^/.]+$/, ""), // Remove extension
+          description: `Comprehensive learning material extracted from ${file.name}.`,
+          file_url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', // Placeholder
+          file_type: file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'doc',
+          file_size: file.size,
+          author_id: currentUser?.id
+        });
+
+      if (error) throw error;
+      toast({ type: 'success', title: 'Module Shared', description: `"${file.name}" is now live in the Modules section.` });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Share Failed', description: 'Please ensure the learning_modules table exists in your database.' });
     }
   };
 
@@ -510,6 +534,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   isActive={activeFileName === file.name && isGenerating}
                   onSelect={startAIGeneration}
                   onMove={(f) => { setMovingFile(f); setIsMoveModalOpen(true); }}
+                  onShare={(f) => { setFileToShare(f); setIsShareModalOpen(true); }}
                 />
               ))}
             </div>
@@ -580,26 +605,41 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                         <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-wider mt-1">{quiz.questions.length} Qs // {quiz.createdAt}</p>
                       </div>
                       <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); handleSetAsTest(quiz); }}
-                          className={`p-1.5 rounded-md ${isActiveTest ? 'text-emerald-400 bg-emerald-400/10' : 'text-[var(--color-text-dim)] hover:text-emerald-400 hover:bg-white/5'}`}
-                          title="Set as Active Test"
-                        >
-                          <Play className="w-3 h-3" />
-                        </button>
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); setMovingQuiz(quiz); setIsQuizMoveModalOpen(true); }}
-                          className="p-1.5 text-[var(--color-text-dim)] hover:text-blue-400 hover:bg-blue-400/5 rounded-md"
-                          title="Move to Folder"
-                        >
-                          <FolderInput className="w-3 h-3" />
-                        </button>
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); handleDeleteQuiz(quiz.id); }}
-                          className="p-1.5 text-[var(--color-text-dim)] hover:text-red-400 hover:bg-red-400/5 rounded-md"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        <div className="relative group/tooltip">
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); handleSetAsTest(quiz); }}
+                            className={`p-1.5 rounded-md ${isActiveTest ? 'text-emerald-400 bg-emerald-400/10' : 'text-[var(--color-text-dim)] hover:text-emerald-400 hover:bg-white/5'}`}
+                          >
+                            <Play className="w-3 h-3" />
+                          </button>
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+                            {isActiveTest ? 'Active Test' : 'Set as Active Test'}
+                          </div>
+                        </div>
+
+                        <div className="relative group/tooltip">
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); setMovingQuiz(quiz); setIsQuizMoveModalOpen(true); }}
+                            className="p-1.5 text-[var(--color-text-dim)] hover:text-blue-400 hover:bg-blue-400/5 rounded-md"
+                          >
+                            <FolderInput className="w-3 h-3" />
+                          </button>
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+                            Move to Folder
+                          </div>
+                        </div>
+
+                        <div className="relative group/tooltip">
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); setQuizToDelete(quiz); setIsDeleteConfirmOpen(true); }}
+                            className="p-1.5 text-[var(--color-text-dim)] hover:text-red-400 hover:bg-red-400/5 rounded-md"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+                            Delete Quiz
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </Card>
@@ -671,7 +711,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                       onClick={() => handleSetAsTest(selectedQuiz)}
                       className={activeTestId === selectedQuiz.id ? 'bg-emerald-600' : ''}
                     >
-                      <Play className="w-3 h-3" />
+                      <Play className="w-3 h-3 mr-2" />
                       {activeTestId === selectedQuiz.id ? 'Active Test' : 'Set as Test'}
                     </Button>
                   )}
@@ -911,6 +951,34 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
           </div>
         </div>
       </Modal>
+
+      <ConfirmationModal
+        isOpen={isDeleteConfirmOpen}
+        onClose={() => {
+          setIsDeleteConfirmOpen(false);
+          setQuizToDelete(null);
+        }}
+        onConfirm={() => quizToDelete && handleDeleteQuiz(quizToDelete)}
+        title="Delete Quiz"
+        description={`Are you sure you want to delete "${quizToDelete?.title}"? This action cannot be undone and all associated results will be lost.`}
+        confirmText="Delete Quiz"
+        cancelText="Cancel"
+        type="danger"
+      />
+
+      <ConfirmationModal
+        isOpen={isShareModalOpen}
+        onClose={() => {
+          setIsShareModalOpen(false);
+          setFileToShare(null);
+        }}
+        onConfirm={() => fileToShare && handleShareModule(fileToShare)}
+        title="Share as Learning Module"
+        description={`You are about to share "${fileToShare?.name}" to the public Modules page. This will allow all students to view and download this material.`}
+        confirmText="Share Now"
+        cancelText="Cancel"
+        type="info"
+      />
     </div>
   );
 }

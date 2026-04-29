@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card } from '../index';
-import { FileText, Move, ChevronRight } from 'lucide-react';
+import { FileText, Move, ChevronRight, Share2 } from 'lucide-react';
 
 interface FileItemProps {
   file: {
@@ -12,9 +12,10 @@ interface FileItemProps {
   isActive: boolean;
   onSelect: (fileName: string) => void;
   onMove: (file: any) => void;
+  onShare?: (file: any) => void;
 }
 
-export const FileItem: React.FC<FileItemProps> = ({ file, isActive, onSelect, onMove }) => {
+export const FileItem: React.FC<FileItemProps> = ({ file, isActive, onSelect, onMove, onShare }) => {
   return (
     <Card 
       className={`p-4 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group ${isActive ? 'ring-1 ring-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/5' : ''}`}
@@ -30,12 +31,30 @@ export const FileItem: React.FC<FileItemProps> = ({ file, isActive, onSelect, on
           </div>
         </div>
         <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-          <button 
-            onClick={(e) => { e.stopPropagation(); onMove(file); }}
-            className="p-1.5 text-[var(--color-text-dim)] hover:text-[var(--color-accent-blue)] hover:bg-white/5 rounded-md"
-          >
-            <Move className="w-3 h-3" />
-          </button>
+          {onShare && (
+            <div className="relative group/tooltip">
+              <button 
+                onClick={(e) => { e.stopPropagation(); onShare(file); }}
+                className="p-1.5 text-[var(--color-text-dim)] hover:text-emerald-400 hover:bg-emerald-400/5 rounded-md"
+              >
+                <Share2 className="w-3 h-3" />
+              </button>
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+                Share as Module
+              </div>
+            </div>
+          )}
+          <div className="relative group/tooltip">
+            <button 
+              onClick={(e) => { e.stopPropagation(); onMove(file); }}
+              className="p-1.5 text-[var(--color-text-dim)] hover:text-[var(--color-accent-blue)] hover:bg-white/5 rounded-md"
+            >
+              <Move className="w-3 h-3" />
+            </button>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+              Move to Folder
+            </div>
+          </div>
           <ChevronRight className="w-4 h-4 text-[var(--color-text-dim)]" />
         </div>
       </div>

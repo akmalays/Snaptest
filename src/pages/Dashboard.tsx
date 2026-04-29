@@ -22,10 +22,14 @@ import {
   Zap
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
+import { ModulesPage } from './ModulesPage';
+import { BookOpen } from 'lucide-react';
+import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   if (!currentUser) return null;
 
@@ -51,6 +55,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
     { id: 'library', label: 'File Manager', icon: Files },
     { id: 'custom-test', label: 'Custom Test', icon: Settings2 },
+    { id: 'modules', label: 'Modules', icon: BookOpen },
     { id: 'test', label: 'Start Test', icon: Play },
     { id: 'results', label: 'Scores', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
@@ -94,16 +99,31 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
               <p className="text-sm font-semibold text-white truncate">{currentUser.name}</p>
               <p className="text-[10px] text-[var(--color-text-dim)] truncate">admin@eduai.com</p>
             </div>
-            <button 
-              onClick={logout}
-              className="p-2 text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
-              title="Logout"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="relative group/tooltip">
+              <button 
+                onClick={() => setIsLogoutModalOpen(true)}
+                className="p-2 text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+              <div className="absolute bottom-full right-0 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+                Logout Session
+              </div>
+            </div>
           </div>
         </div>
       </aside>
+
+      <ConfirmationModal
+        isOpen={isLogoutModalOpen}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={logout}
+        title="Sign Out"
+        description="Are you sure you want to end your current session? You will need to login again to access your dashboard."
+        confirmText="Logout"
+        cancelText="Stay Logged In"
+        type="danger"
+      />
 
       {/* Main Content */}
       <main className="flex-1 ml-64 flex flex-col min-h-screen">
@@ -145,6 +165,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             <CustomTestBuilder store={store} />
           ) : activeTab === 'results' ? (
             <ScoresPage store={store} />
+          ) : activeTab === 'modules' ? (
+            <ModulesPage />
           ) : activeTab === 'test' ? (
             <StudentTest store={store} />
           ) : activeTab === 'settings' ? (
