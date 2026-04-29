@@ -74,9 +74,23 @@ export function Textarea({ className = '', ...props }: React.TextareaHTMLAttribu
   );
 }
 
-export function Badge({ children, className = '' }: { children: React.ReactNode, className?: string }) {
+export function Badge({ 
+  children, 
+  className = '', 
+  variant = 'secondary' 
+}: { 
+  children: React.ReactNode, 
+  className?: string,
+  variant?: 'secondary' | 'outline' | 'emerald'
+}) {
+  const variants = {
+    secondary: 'bg-white/5 border-white/10 text-[var(--color-text-secondary)]',
+    outline: 'bg-transparent border-white/10 text-[var(--color-text-dim)]',
+    emerald: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+  };
+
   return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/5 border border-white/10 text-[var(--color-text-secondary)] ${className}`}>
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${variants[variant]} ${className}`}>
       {children}
     </span>
   );

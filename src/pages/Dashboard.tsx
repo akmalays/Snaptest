@@ -14,8 +14,11 @@ import {
   Bell,
   Search,
   ChevronRight,
-  ClipboardCheck
+  ClipboardCheck,
+  Settings2,
+  Play
 } from 'lucide-react';
+import { CustomTestBuilder } from './CustomTestBuilder';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -61,7 +64,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         <nav className="flex-1 px-4 py-4 space-y-2">
           <NavItem id="dashboard" label="Dashboard" icon={LayoutGrid} />
           <NavItem id="library" label="File Manager" icon={Files} />
-          <NavItem id="test" label="Preview Test" icon={ClipboardCheck} />
+          <NavItem id="custom-test" label="Custom Test" icon={Settings2} />
+          <NavItem id="test" label="Start Test" icon={Play} />
           <NavItem id="results" label="Scores" icon={BarChart3} />
           <NavItem id="keys" label="Answer Keys" icon={Key} />
           <NavItem id="settings" label="Settings" icon={Settings} />
@@ -123,6 +127,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             )
           ) : activeTab === 'library' ? (
             <FileManager store={store} />
+          ) : activeTab === 'custom-test' ? (
+            <CustomTestBuilder store={store} />
           ) : activeTab === 'test' ? (
             <StudentTest store={store} />
           ) : (

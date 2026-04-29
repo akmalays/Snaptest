@@ -8,9 +8,11 @@ export interface User {
 
 export interface Question {
   id: string;
+  type: 'multiple-choice' | 'essay';
   text: string;
-  options: string[];
-  correctAnswerIndex: number;
+  options?: string[]; // Optional for essay
+  correctAnswerIndex?: number; // Optional for essay
+  correctAnswerText?: string; // For essay answer key
 }
 
 export interface Quiz {

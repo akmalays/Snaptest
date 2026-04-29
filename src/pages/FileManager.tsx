@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { Button, Card, Badge, Input, Label } from '../components/ui';
@@ -25,7 +25,8 @@ import {
   Move,
   ClipboardCheck,
   ListTodo,
-  Play
+  Play,
+  FolderInput
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateQuestionsFromText } from '../services/geminiService';
@@ -76,33 +77,88 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
   // Quiz Management State
-  const [quizFolders, setQuizFolders] = useState<FolderType[]>([
-    { id: 'qf1', name: 'Exams 2024' }
-  ]);
-  const [quizzes, setQuizzes] = useState<QuizType[]>([
-    { 
-      id: 'q1', 
-      title: 'Cell Biology Midterm', 
-      folderId: 'qf1',
-      createdAt: '2024-04-20',
-      questions: [
-        { id: '1', text: 'What is the powerhouse of the cell?', options: ['Nucleus', 'Mitochondria', 'Ribosome', 'Vacuole'], correctAnswerIndex: 1 },
-        { id: '2', text: 'Which process produces energy in cells?', options: ['Mitosis', 'Respiration', 'Osmosis', 'Diffusion'], correctAnswerIndex: 1 }
-      ]
+  const [quizFolders, setQuizFolders] = useState<FolderType[]>([]);
+  const [currentQuizFolderId, setCurrentQuizFolderId] = useState<string | null>(null);
+  const [quizzes, setQuizzes] = useState<QuizType[]>([]);
+  
+  // Sync Folders & Quizzes with Supabase
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // Fetch Quiz Folders
+        const { data: qFolders, error: qfError } = await supabase
+          .from('quiz_folders')
+          .select('*')
+          .order('name');
+        
+        if (qfError) throw qfError;
+        setQuizFolders(qFolders);
+
+        // Fetch Quizzes
+        const { data: quizData, error: quizError } = await supabase
+          .from('quizzes')
+          .select(`
+            *,
+            questions (*)
+          `)
+          .order('created_at', { ascending: false });
+
+        if (quizError) throw quizError;
+
+        const formattedQuizzes: QuizType[] = quizData.map(q => ({
+          id: q.id,
+          title: q.title,
+          folderId: q.folder_id,
+          questions: q.questions.map((quest: any) => ({
+            id: quest.id,
+            type: quest.type || 'multiple-choice',
+            text: quest.text,
+            options: quest.options,
+            correctAnswerIndex: quest.correct_answer_index,
+            correctAnswerText: quest.correct_answer_text
+          })),
+          durationSeconds: q.duration_seconds || 1200,
+          rules: q.rules || '',
+          createdAt: new Date(q.created_at).toLocaleDateString()
+        }));
+
+        setQuizzes(formattedQuizzes);
+      } catch (err: any) {
+        console.error('Error fetching data:', err.message);
+      }
+    };
+
+    fetchData();
+  }, []);
+
+  const handleCreateQuizFolder = async (name: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('quiz_folders')
+        .insert({ name, created_by: currentUser?.id })
+        .select()
+        .single();
+
+      if (error) throw error;
+      setQuizFolders([...quizFolders, data]);
+      toast({ type: 'success', title: 'Folder Created', description: `Quiz folder "${name}" is ready.` });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Failed', description: err.message });
     }
-  ]);
+  };
   const [selectedQuiz, setSelectedQuiz] = useState<QuizType | null>(null);
   const [activeTestId, setActiveTestId] = useState<string | null>('q1');
-  const [currentQuizFolderId, setCurrentQuizFolderId] = useState<string | null>(null);
   
   // Modal states
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [isQuizFolderModalOpen, setIsQuizFolderModalOpen] = useState(false);
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [isGenConfirmOpen, setIsGenConfirmOpen] = useState(false);
   const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
   const [pendingFileToGen, setPendingFileToGen] = useState<string | null>(null);
   const [editingFolder, setEditingFolder] = useState<FolderType | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
+  const [newQuizFolderName, setNewQuizFolderName] = useState('');
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
   const [movingFile, setMovingFile] = useState<FileType | null>(null);
   const [activateConfig, setActivateConfig] = useState({ title: '', rules: '', time: '20' });
@@ -239,16 +295,49 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     toast({ type: 'success', title: 'File Moved', description: `Moved to ${folderId ? folders.find(f => f.id === folderId)?.name : 'Root'}.` });
   };
 
+  const [isQuizMoveModalOpen, setIsQuizMoveModalOpen] = useState(false);
+  const [movingQuiz, setMovingQuiz] = useState<QuizType | null>(null);
+
+  const handleMoveQuiz = async (folderId: string | null) => {
+    if (!movingQuiz) return;
+    try {
+      const { error } = await supabase
+        .from('quizzes')
+        .update({ folder_id: folderId })
+        .eq('id', movingQuiz.id);
+
+      if (error) throw error;
+
+      setQuizzes(quizzes.map(q => q.id === movingQuiz.id ? { ...q, folderId } : q));
+      setIsQuizMoveModalOpen(false);
+      setMovingQuiz(null);
+      toast({ type: 'success', title: 'Quiz Moved', description: 'Organization updated.' });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Move Failed', description: err.message });
+    }
+  };
+
   const handleDeleteFolder = (id: string) => {
     setFolders(folders.filter(f => f.id !== id));
     setFiles(files.map(f => f.folderId === id ? { ...f, folderId: null } : f));
     toast({ type: 'info', title: 'Folder Deleted', description: 'Files have been moved to library root.' });
   };
 
-  const handleDeleteQuiz = (id: string) => {
-    setQuizzes(quizzes.filter(q => q.id !== id));
-    if (selectedQuiz?.id === id) setSelectedQuiz(null);
-    toast({ type: 'info', title: 'Quiz Deleted', description: 'The quiz has been removed from your library.' });
+  const handleDeleteQuiz = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('quizzes')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+
+      setQuizzes(quizzes.filter(q => q.id !== id));
+      if (selectedQuiz?.id === id) setSelectedQuiz(null);
+      toast({ type: 'info', title: 'Quiz Deleted', description: 'The quiz has been removed from the database.' });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Delete Failed', description: err.message });
+    }
   };
 
   const handleSetAsTest = (quiz: QuizType) => {
@@ -289,11 +378,13 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     setIsSaving(true);
 
     try {
+      const userId = currentUser?.id && currentUser.id.includes('-') ? currentUser.id : null;
+
       const { data: quizData, error: quizError } = await supabase
         .from('quizzes')
         .insert({
           title: activeFileName.split('.')[0],
-          created_by: currentUser.id,
+          created_by: userId,
           description: `Generated from ${activeFileName}`,
         })
         .select()
@@ -429,11 +520,48 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 <ListTodo className="w-4 h-4 text-emerald-500" />
                 Saved Quizzes
               </h2>
-              <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">{quizzes.length}</Badge>
+              <div className="flex items-center gap-2">
+                <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">{quizzes.length}</Badge>
+                <Button variant="secondary" size="sm" onClick={() => setIsQuizFolderModalOpen(true)}>
+                  <FolderPlus className="w-3 h-3" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold">
+              <button 
+                onClick={() => setCurrentQuizFolderId(null)}
+                className={`${currentQuizFolderId === null ? 'text-emerald-400' : 'text-[var(--color-text-dim)] hover:text-white'} transition-colors`}
+              >
+                All Tests
+              </button>
+              {currentQuizFolderId && (
+                <>
+                  <ChevronRight className="w-3 h-3 text-[var(--color-text-dim)]" />
+                  <span className="text-emerald-400">
+                    {quizFolders.find(f => f.id === currentQuizFolderId)?.name}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="space-y-3">
-              {quizzes.map(quiz => {
+              {/* Quiz Folders */}
+              {currentQuizFolderId === null && quizFolders.map(folder => (
+                <Card 
+                  key={folder.id} 
+                  onClick={() => setCurrentQuizFolderId(folder.id)}
+                  className="p-3 border-white/5 hover:border-emerald-500/30 transition-all cursor-pointer group bg-white/[0.01]"
+                >
+                  <div className="flex items-center gap-3">
+                    <Folder className="w-4 h-4 text-emerald-500/70" />
+                    <span className="text-sm font-bold text-white truncate">{folder.name}</span>
+                  </div>
+                </Card>
+              ))}
+
+              {/* Filtered Quizzes */}
+              {quizzes.filter(q => q.folderId === currentQuizFolderId).map(quiz => {
                 const isActiveTest = activeTestId === quiz.id;
                 return (
                   <Card 
@@ -456,6 +584,13 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                           title="Set as Active Test"
                         >
                           <Play className="w-3 h-3" />
+                        </button>
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setMovingQuiz(quiz); setIsQuizMoveModalOpen(true); }}
+                          className="p-1.5 text-[var(--color-text-dim)] hover:text-blue-400 hover:bg-blue-400/5 rounded-md"
+                          title="Move to Folder"
+                        >
+                          <FolderInput className="w-3 h-3" />
                         </button>
                         <button 
                           onClick={(e) => { e.stopPropagation(); handleDeleteQuiz(quiz.id); }}
@@ -544,17 +679,32 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   {(results.length > 0 ? results : selectedQuiz?.questions || []).map((q, idx) => (
                     <Card key={q.id} className="p-6 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-colors relative group">
                       <div className="flex gap-6">
-                        <span className="font-mono text-xs text-[var(--color-text-dim)] mt-1">{String(idx + 1).padStart(2, '0')}</span>
+                        <div className="flex flex-col items-center gap-2 mt-1">
+                          <span className="font-mono text-xs text-[var(--color-text-dim)]">{String(idx + 1).padStart(2, '0')}</span>
+                          <Badge variant="outline" className="text-[8px] px-1.5 py-0">
+                            {q.type === 'essay' ? 'Essay' : 'MCQ'}
+                          </Badge>
+                        </div>
                         <div className="space-y-4 flex-1">
                           <p className="text-sm font-bold text-white leading-relaxed">{q.text}</p>
-                          <div className="grid grid-cols-2 gap-3">
-                            {q.options.map((opt, oIdx) => (
-                              <div key={oIdx} className={`text-[11px] px-3 py-2 rounded-lg border flex items-center justify-between ${oIdx === q.correctAnswerIndex ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400 font-bold' : 'border-white/5 bg-white/5 text-[var(--color-text-secondary)]'}`}>
-                                <span>{opt}</span>
-                                {oIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
+                          
+                          {q.type === 'essay' ? (
+                            q.correctAnswerText ? (
+                              <div className="p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5">
+                                <p className="text-[10px] uppercase tracking-widest text-emerald-500 font-bold mb-1">Answer Reference</p>
+                                <p className="text-[11px] text-emerald-400/90 italic">{q.correctAnswerText}</p>
                               </div>
-                            ))}
-                          </div>
+                            ) : null
+                          ) : (
+                            <div className="grid grid-cols-2 gap-3">
+                              {q.options?.map((opt, oIdx) => (
+                                <div key={oIdx} className={`text-[11px] px-3 py-2 rounded-lg border flex items-center justify-between ${oIdx === q.correctAnswerIndex ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400 font-bold' : 'border-white/5 bg-white/5 text-[var(--color-text-secondary)]'}`}>
+                                  <span>{opt}</span>
+                                  {oIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </Card>
@@ -700,6 +850,62 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
           <div className="flex justify-end gap-3 pt-4">
             <Button variant="secondary" onClick={() => setIsActivateModalOpen(false)}>Cancel</Button>
             <Button onClick={confirmActivation}>Activate & Deploy</Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal 
+        isOpen={isQuizFolderModalOpen} 
+        onClose={() => setIsQuizFolderModalOpen(false)}
+        title="Create Quiz Folder"
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Folder Name</Label>
+            <Input 
+              placeholder="e.g., Final Exams 2024"
+              value={newQuizFolderName}
+              onChange={(e) => setNewQuizFolderName(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button variant="secondary" onClick={() => setIsQuizFolderModalOpen(false)}>Cancel</Button>
+            <Button onClick={() => { handleCreateQuizFolder(newQuizFolderName); setIsQuizFolderModalOpen(false); setNewQuizFolderName(''); }}>
+              Create Folder
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal 
+        isOpen={isQuizMoveModalOpen} 
+        onClose={() => setIsQuizMoveModalOpen(false)}
+        title="Move Quiz"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--color-text-dim)]">Select target folder for <strong>{movingQuiz?.title}</strong>:</p>
+          <div className="space-y-2">
+            <button 
+              onClick={() => handleMoveQuiz(null)}
+              className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
+            >
+              <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center group-hover:bg-emerald-500/10 transition-colors">
+                <ListTodo className="w-4 h-4 text-[var(--color-text-dim)] group-hover:text-emerald-500" />
+              </div>
+              <span className="text-sm font-bold text-white">All Tests (Root)</span>
+            </button>
+            
+            {quizFolders.map(folder => (
+              <button 
+                key={folder.id}
+                onClick={() => handleMoveQuiz(folder.id)}
+                className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
+              >
+                <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center group-hover:bg-emerald-500/10 transition-colors">
+                  <Folder className="w-4 h-4 text-[var(--color-text-dim)] group-hover:text-emerald-500" />
+                </div>
+                <span className="text-sm font-bold text-white">{folder.name}</span>
+              </button>
+            ))}
           </div>
         </div>
       </Modal>

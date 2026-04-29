@@ -77,7 +77,11 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const progress = ((currentQuestionIndex + 1) / activeTest.questions.length) * 100;
 
   if (testCompleted) {
-    const correctCount = activeTest.questions.filter(q => answers[q.id] === q.correctAnswerIndex).length;
+    const mcqQuestions = activeTest.questions.filter(q => q.type === 'multiple-choice');
+    const essayQuestions = activeTest.questions.filter(q => q.type === 'essay');
+    const correctCount = mcqQuestions.filter(q => answers[q.id] === q.correctAnswerIndex).length;
+    const essaysSubmitted = essayQuestions.filter(q => !!answers[q.id]).length;
+
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="w-24 h-24 bg-emerald-500/10 rounded-full flex items-center justify-center border border-emerald-500/20 shadow-[0_0_50px_rgba(16,185,129,0.2)]">
@@ -87,16 +91,25 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
           <h2 className="text-3xl font-bold text-white mb-2">Test Completed!</h2>
           <p className="text-[var(--color-text-secondary)]">You've finished the "{activeTest.title}" assessment.</p>
         </div>
-        <div className="grid grid-cols-2 gap-4 w-full max-w-md">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full max-w-2xl">
           <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Score</p>
-            <p className="text-2xl font-bold text-white">{Math.round((correctCount / activeTest.questions.length) * 100)}%</p>
+            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">MCQ Score</p>
+            <p className="text-2xl font-bold text-white">
+              {mcqQuestions.length > 0 ? Math.round((correctCount / mcqQuestions.length) * 100) : 100}%
+            </p>
           </Card>
           <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Correct</p>
-            <p className="text-2xl font-bold text-emerald-400">{correctCount} / {activeTest.questions.length}</p>
+            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Correct MCQs</p>
+            <p className="text-2xl font-bold text-emerald-400">{correctCount} / {mcqQuestions.length}</p>
+          </Card>
+          <Card className="p-6 border-white/5 bg-white/[0.02]">
+            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Essays Sent</p>
+            <p className="text-2xl font-bold text-blue-400">{essaysSubmitted} / {essayQuestions.length}</p>
           </Card>
         </div>
+        {essayQuestions.length > 0 && (
+          <p className="text-xs text-amber-400/80 italic">Note: Essay responses have been saved and are pending manual review.</p>
+        )}
         <Button onClick={() => window.location.reload()} variant="secondary">
           Back to Dashboard
         </Button>
@@ -211,36 +224,48 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
               {currentQuestion.text}
             </h1>
 
-            {/* Options */}
-            <div className="grid grid-cols-1 gap-4">
-              {currentQuestion.options.map((option, idx) => {
-                const isSelected = answers[currentQuestion.id] === idx;
-                const letter = String.fromCharCode(65 + idx);
-                return (
-                  <button
-                    key={idx}
-                    onClick={() => setAnswers({ ...answers, [currentQuestion.id]: idx })}
-                    className={`group flex items-center gap-5 p-6 rounded-2xl border transition-all text-left ${
-                      isSelected 
-                        ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/10 shadow-[0_0_20px_rgba(59,130,246,0.15)]' 
-                        : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/10'
-                    }`}
-                  >
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold border transition-colors ${
-                      isSelected 
-                        ? 'bg-[var(--color-accent-blue)] text-white border-transparent' 
-                        : 'bg-white/5 text-[var(--color-text-dim)] border-white/5 group-hover:border-white/20'
-                    }`}>
-                      {letter}
-                    </div>
-                    <span className={`flex-1 text-lg font-medium transition-colors ${isSelected ? 'text-white' : 'text-[var(--color-text-secondary)] group-hover:text-white'}`}>
-                      {option}
-                    </span>
-                    {isSelected && <CheckCircle2 className="w-6 h-6 text-[var(--color-accent-blue)]" />}
-                  </button>
-                );
-              })}
-            </div>
+            {/* Options or Essay Input */}
+            {currentQuestion.type === 'multiple-choice' ? (
+              <div className="grid grid-cols-1 gap-4">
+                {currentQuestion.options?.map((option, idx) => {
+                  const isSelected = answers[currentQuestion.id] === idx;
+                  const letter = String.fromCharCode(65 + idx);
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => setAnswers({ ...answers, [currentQuestion.id]: idx })}
+                      className={`group flex items-center gap-5 p-6 rounded-2xl border transition-all text-left ${
+                        isSelected 
+                          ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/10 shadow-[0_0_20px_rgba(59,130,246,0.15)]' 
+                          : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/10'
+                      }`}
+                    >
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold border transition-colors ${
+                        isSelected 
+                          ? 'bg-[var(--color-accent-blue)] text-white border-transparent' 
+                          : 'bg-white/5 text-[var(--color-text-dim)] border-white/5 group-hover:border-white/20'
+                      }`}>
+                        {letter}
+                      </div>
+                      <span className={`flex-1 text-lg font-medium transition-colors ${isSelected ? 'text-white' : 'text-[var(--color-text-secondary)] group-hover:text-white'}`}>
+                        {option}
+                      </span>
+                      {isSelected && <CheckCircle2 className="w-6 h-6 text-[var(--color-accent-blue)]" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs text-[var(--color-text-dim)] uppercase tracking-widest font-bold">Your Response</p>
+                <textarea 
+                  className="w-full h-48 p-6 rounded-2xl border border-white/5 bg-white/[0.02] text-xl text-white placeholder:text-[var(--color-text-dim)] focus:outline-none focus:ring-1 focus:ring-[var(--color-accent-blue)]/30 transition-all"
+                  placeholder="Type your essay answer here..."
+                  value={answers[currentQuestion.id] || ''}
+                  onChange={(e) => setAnswers({ ...answers, [currentQuestion.id]: e.target.value as any })}
+                />
+              </div>
+            )}
           </div>
         </div>
       </main>

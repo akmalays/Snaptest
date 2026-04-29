@@ -22,6 +22,7 @@ export async function generateQuestionsFromText(text: string, numQuestions: numb
     return [
       {
         id: `mock_${Date.now()}_1`,
+        type: 'multiple-choice',
         text: "Mitochondria sering disebut sebagai 'Powerhouse of the Cell' karena...",
         options: ["Tempat sintesis protein", "Menghasilkan energi dalam bentuk ATP", "Penyimpanan materi genetik", "Mengatur transportasi sel"],
         correctAnswerIndex: 1
@@ -80,6 +81,7 @@ export async function generateQuestionsFromText(text: string, numQuestions: numb
     
     return parsed.map((q: any, index: number) => ({
       id: `gen_q_${Date.now()}_${index}`,
+      type: 'multiple-choice',
       text: q.text,
       options: q.options,
       correctAnswerIndex: q.correctAnswerIndex
