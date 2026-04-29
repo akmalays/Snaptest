@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Quiz, QuizAttempt, User, Role } from '../types';
 import { supabase } from '../lib/supabase';
+import { useToast } from './useToast';
 
 export function useStore() {
+  const { toast } = useToast();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -53,11 +55,9 @@ export function useStore() {
     // 3. Load Local Data (non-auth sensitive)
     const storedQuizzes = localStorage.getItem('autoexam_quizzes');
     const storedAttempts = localStorage.getItem('autoexam_attempts');
-    const storedActiveTest = localStorage.getItem('autoexam_active_test');
 
     if (storedQuizzes) setQuizzes(JSON.parse(storedQuizzes));
     if (storedAttempts) setAttempts(JSON.parse(storedAttempts));
-    if (storedActiveTest) setActiveTest(JSON.parse(storedActiveTest));
 
     return () => subscription.unsubscribe();
   }, []);
@@ -80,13 +80,64 @@ export function useStore() {
     });
   }, []);
 
-  const updateActiveTest = useCallback((quiz: Quiz | null) => {
-    setActiveTest(quiz);
-    if (quiz) {
-      localStorage.setItem('autoexam_active_test', JSON.stringify(quiz));
-    } else {
-      localStorage.removeItem('autoexam_active_test');
+  const updateActiveTest = useCallback(async (quiz: Quiz | null) => {
+    try {
+      // 1. Set all to inactive
+      await supabase.from('quizzes').update({ is_active: false }).neq('id', '00000000-0000-0000-0000-000000000000');
+      
+      if (quiz) {
+        // 2. Set target to active
+        await supabase.from('quizzes').update({ is_active: true }).eq('id', quiz.id);
+      }
+      
+      setActiveTest(quiz);
+      toast({ type: 'success', title: quiz ? 'Test Activated' : 'Test Deactivated', description: quiz ? 'Students can now begin the assessment.' : 'Assessment is no longer public.' });
+    } catch (err: any) {
+      console.error('Error activating test:', err.message);
     }
+  }, [toast]);
+
+  // Real-time listener for active test
+  useEffect(() => {
+    const fetchAndSetSelected = async () => {
+      const { data, error } = await supabase
+        .from('quizzes')
+        .select('*, questions(*)')
+        .eq('is_active', true)
+        .maybeSingle();
+      
+      if (data) {
+        setActiveTest({
+          ...data,
+          durationSeconds: data.duration_seconds || 1200,
+          rules: data.rules || '',
+          questions: data.questions.map((q: any) => ({
+            id: q.id,
+            type: q.type || 'multiple-choice',
+            text: q.text,
+            options: q.options,
+            correctAnswerIndex: q.correct_answer_index,
+            correctAnswerText: q.correct_answer_text
+          }))
+        });
+      } else {
+        setActiveTest(null);
+      }
+    };
+
+    fetchAndSetSelected();
+
+    // Subscribe to changes
+    const channel = supabase
+      .channel('public:quizzes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'quizzes' }, () => {
+        fetchAndSetSelected();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const saveAttempt = useCallback((attempt: QuizAttempt) => {
@@ -97,15 +148,23 @@ export function useStore() {
     });
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      await fetchProfile(session.user.id, session.user.email!);
+    }
+  }, []);
+
+
   return {
     currentUser,
-    login,
     logout,
     quizzes,
     saveQuiz,
     attempts,
     saveAttempt,
     activeTest,
-    setActiveTest: updateActiveTest
+    setActiveTest: updateActiveTest,
+    refreshProfile
   };
 }

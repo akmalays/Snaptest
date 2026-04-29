@@ -4,6 +4,8 @@ import { AdminDashboard } from './AdminDashboard';
 import { UserDashboard } from './UserDashboard';
 import { FileManager } from './FileManager';
 import { StudentTest } from './StudentTest';
+import { SettingsPage } from './SettingsPage';
+import { ScoresPage } from './ScoresPage';
 import { 
   LayoutGrid, 
   Files, 
@@ -16,7 +18,8 @@ import {
   ChevronRight,
   ClipboardCheck,
   Settings2,
-  Play
+  Play,
+  Zap
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 
@@ -44,34 +47,45 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       </button>
     );
   };
+  const menuItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+    { id: 'library', label: 'File Manager', icon: Files },
+    { id: 'custom-test', label: 'Custom Test', icon: Settings2 },
+    { id: 'test', label: 'Start Test', icon: Play },
+    { id: 'results', label: 'Scores', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ];
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-deep)] flex font-sans text-[var(--color-text-primary)]">
       {/* Sidebar */}
       <aside className="w-64 border-r border-[var(--color-border)] flex flex-col fixed inset-y-0 z-50 bg-[var(--color-bg-deep)]">
         <div className="p-6">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-8 h-8 bg-[var(--color-accent-blue)] rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(59,130,246,0.3)]">
-              <LayoutGrid className="w-5 h-5 text-white" />
+          <div className="flex items-center gap-3 px-2 mb-10">
+            <div className="w-10 h-10 bg-[var(--color-accent-blue)] rounded-2xl flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/20">
+              <Zap className="w-6 h-6 text-white fill-current" />
             </div>
             <div>
-              <h2 className="font-bold tracking-tight text-white leading-none">EduAdmin</h2>
-              <span className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-semibold mt-1 block">System Oversight</span>
+              <h1 className="text-xl font-extrabold text-white leading-none font-heading tracking-tight">Snaptest</h1>
+              <p className="text-[8px] tracking-[0.2em] text-[var(--color-text-dim)] font-black mt-1">System Oversight</p>
             </div>
           </div>
+
+          <nav className="space-y-1.5">
+            {menuItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full nav-item font-medium text-sm ${activeTab === item.id ? 'nav-item-active' : ''}`}
+              >
+                <item.icon className={`w-5 h-5 transition-transform duration-300 ${activeTab === item.id ? 'scale-110' : 'group-hover:scale-110'}`} />
+                {item.label}
+              </button>
+            ))}
+          </nav>
         </div>
 
-        <nav className="flex-1 px-4 py-4 space-y-2">
-          <NavItem id="dashboard" label="Dashboard" icon={LayoutGrid} />
-          <NavItem id="library" label="File Manager" icon={Files} />
-          <NavItem id="custom-test" label="Custom Test" icon={Settings2} />
-          <NavItem id="test" label="Start Test" icon={Play} />
-          <NavItem id="results" label="Scores" icon={BarChart3} />
-          <NavItem id="keys" label="Answer Keys" icon={Key} />
-          <NavItem id="settings" label="Settings" icon={Settings} />
-        </nav>
-
-        <div className="p-4 border-t border-[var(--color-border)]">
+        <div className="p-4 border-t border-[var(--color-border)] mt-auto">
           <div className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5">
             <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-xs font-bold text-white border border-white/10">
               {currentUser.name.charAt(0)}
@@ -129,12 +143,16 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             <FileManager store={store} />
           ) : activeTab === 'custom-test' ? (
             <CustomTestBuilder store={store} />
+          ) : activeTab === 'results' ? (
+            <ScoresPage store={store} />
           ) : activeTab === 'test' ? (
             <StudentTest store={store} />
+          ) : activeTab === 'settings' ? (
+            <SettingsPage store={store} />
           ) : (
             <div className="h-full flex flex-col items-center justify-center py-20 text-center">
               <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6">
-                <Settings className="w-8 h-8 text-[var(--color-text-dim)]" />
+                <BarChart3 className="w-8 h-8 text-[var(--color-text-dim)]" />
               </div>
               <h2 className="text-xl font-bold text-white mb-2">Module Under Construction</h2>
               <p className="text-[var(--color-text-secondary)] max-w-md">

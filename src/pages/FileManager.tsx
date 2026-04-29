@@ -64,7 +64,8 @@ interface FileType {
 }
 
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
-  const { currentUser } = store;
+  const { currentUser, setActiveTest, activeTest } = store;
+  const activeTestId = activeTest?.id;
   
   // File System State
   const [folders, setFolders] = useState<FolderType[]>([
@@ -147,7 +148,6 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
   const [selectedQuiz, setSelectedQuiz] = useState<QuizType | null>(null);
-  const [activeTestId, setActiveTestId] = useState<string | null>('q1');
   
   // Modal states
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
@@ -350,27 +350,29 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     setIsActivateModalOpen(true);
   };
 
-  const confirmActivation = () => {
+  const confirmActivation = async () => {
     if (!targetQuiz) return;
     
     const quizData = {
-      id: targetQuiz.id,
+      ...targetQuiz,
       title: activateConfig.title,
-      questions: targetQuiz.questions,
       durationSeconds: parseInt(activateConfig.time) * 60,
-      rules: activateConfig.rules,
-      createdAt: Date.now()
+      rules: activateConfig.rules
     };
 
-    store.setActiveTest(quizData);
-    setActiveTestId(targetQuiz.id);
-    setIsActivateModalOpen(false);
-    
-    toast({ 
-      type: 'success', 
-      title: 'Assessment Deployed', 
-      description: `"${activateConfig.title}" is now live for all students.` 
-    });
+    try {
+      // Update metadata in DB
+      await supabase.from('quizzes').update({
+        title: activateConfig.title,
+        duration_seconds: parseInt(activateConfig.time) * 60,
+        rules: activateConfig.rules
+      }).eq('id', targetQuiz.id);
+
+      await setActiveTest(quizData);
+      setIsActivateModalOpen(false);
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Activation Failed', description: err.message });
+    }
   };
 
   const handleSaveQuiz = async () => {

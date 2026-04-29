@@ -9,7 +9,7 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'danger' | 'outline', 
   size?: 'default' | 'sm' | 'lg' 
 }) {
-  const base = 'inline-flex items-center justify-center transition-all duration-200 font-semibold disabled:opacity-50 disabled:pointer-events-none rounded-lg';
+  const base = 'inline-flex items-center justify-center transition-all duration-200 font-bold disabled:opacity-50 disabled:pointer-events-none rounded-lg';
   
   const variants = {
     primary: 'bg-[var(--color-accent-blue)] text-white hover:bg-blue-600 shadow-[0_0_15px_rgba(59,130,246,0.3)]',
@@ -59,7 +59,7 @@ export function Input({ className = '', ...props }: React.InputHTMLAttributes<HT
 export function Label({ className = '', ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label 
-      className={`text-xs font-medium text-[var(--color-text-secondary)] uppercase tracking-wider mb-2 block ml-1 ${className}`} 
+      className={`text-sm font-bold text-white/60 mb-2 block ml-1 ${className}`} 
       {...props} 
     />
   );

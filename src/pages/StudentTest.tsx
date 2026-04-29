@@ -99,11 +99,11 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
             </p>
           </Card>
           <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Correct MCQs</p>
+            <p className="text-xs font-semibold text-[var(--color-text-dim)] mb-1">Correct MCQs</p>
             <p className="text-2xl font-bold text-emerald-400">{correctCount} / {mcqQuestions.length}</p>
           </Card>
           <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">Essays Sent</p>
+            <p className="text-xs font-semibold text-[var(--color-text-dim)] mb-1">Essays Sent</p>
             <p className="text-2xl font-bold text-blue-400">{essaysSubmitted} / {essayQuestions.length}</p>
           </Card>
         </div>
@@ -131,14 +131,14 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
         <Card className="p-8 border-white/5 bg-white/[0.02] space-y-6">
           <div className="grid grid-cols-2 gap-6">
             <div className="space-y-1">
-              <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-bold">Total Questions</p>
+              <p className="text-xs font-semibold text-[var(--color-text-dim)]">Total Questions</p>
               <div className="flex items-center gap-2 text-white font-semibold">
                 <Layout className="w-4 h-4 text-[var(--color-accent-blue)]" />
                 {activeTest.questions.length} Items
               </div>
             </div>
             <div className="space-y-1">
-              <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-bold">Time Limit</p>
+              <p className="text-xs font-semibold text-[var(--color-text-dim)]">Time Limit</p>
               <div className="flex items-center gap-2 text-white font-semibold">
                 <Clock className="w-4 h-4 text-amber-400" />
                 {activeTest.durationSeconds / 60} Minutes
@@ -147,7 +147,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
           </div>
 
           <div className="p-6 rounded-xl bg-amber-500/5 border border-amber-500/10 space-y-3">
-            <p className="text-[10px] uppercase tracking-widest text-amber-500 font-bold">Instructions & Rules</p>
+            <p className="text-xs font-semibold text-amber-500">Instructions & Rules</p>
             <p className="text-xs text-amber-200/80 leading-relaxed whitespace-pre-line">
               {activeTest.rules || "No specific rules provided. Good luck!"}
             </p>
@@ -193,9 +193,9 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
             }}
             className="flex items-center gap-8 text-[10px] font-bold uppercase tracking-widest text-amber-400/80"
           >
-            <span>IMPORTANT RULES: {activeTest.rules.replace(/\n/g, ' • ')}</span>
-            <span>IMPORTANT RULES: {activeTest.rules.replace(/\n/g, ' • ')}</span>
-            <span>IMPORTANT RULES: {activeTest.rules.replace(/\n/g, ' • ')}</span>
+            <span>Important Rules: {activeTest.rules.replace(/\n/g, ' • ')}</span>
+            <span>Important Rules: {activeTest.rules.replace(/\n/g, ' • ')}</span>
+            <span>Important Rules: {activeTest.rules.replace(/\n/g, ' • ')}</span>
           </motion.div>
         </div>
       )}

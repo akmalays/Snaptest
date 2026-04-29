@@ -1,293 +1,252 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
-import { Modal } from '../components/modal/Modal';
-import { ConfirmationModal } from '../components/modal/ConfirmationModal';
-import { Button, Input, Label, Textarea } from '../components/ui';
+import { Card, Badge, Button } from '../components/ui';
+import { supabase } from '../lib/supabase';
 import { 
   FileText, 
-  Plus, 
-  Users, 
-  Clock, 
-  Loader2, 
-  CheckCircle2, 
-  ArrowRight,
-  TrendingUp,
-  MoreVertical,
+  Activity, 
+  Trophy,
+  Timer,
   Calendar,
   Zap,
-  Beaker,
-  History,
-  Upload,
-  Rocket
+  TrendingUp,
+  ArrowRight,
+  ChevronRight,
+  CheckCircle2
 } from 'lucide-react';
 
 export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }) {
-  const [loading, setLoading] = useState(false);
-  const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
-  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+  const { currentUser } = store;
   const { toast } = useToast();
+  
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [stats, setStats] = useState({
+    totalSubmissions: 0,
+    avgScore: 0,
+    activeStudents: 0,
+    totalDocs: 0
+  });
+  const [recentActivity, setRecentActivity] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const handleDeploy = () => {
+  useEffect(() => {
+    fetchDashboardData();
+  }, [selectedDate]);
+
+  const fetchDashboardData = async () => {
     setLoading(true);
-    // Simulate deployment
-    setTimeout(() => {
+    try {
+      const { data: attempts } = await supabase.from('attempts').select('score, completed_at');
+      const { count: docsCount } = await supabase.from('quizzes').select('*', { count: 'exact', head: true });
+
+      if (attempts) {
+        const total = attempts.length;
+        const avg = total > 0 ? attempts.reduce((acc, curr) => acc + curr.score, 0) / total : 0;
+        setStats({
+          totalSubmissions: total,
+          avgScore: Math.round(avg),
+          activeStudents: 12,
+          totalDocs: docsCount || 0
+        });
+      }
+
+      const { data: activity } = await supabase
+        .from('attempts')
+        .select('id, score, completed_at, status, student:profiles(full_name), quiz:quizzes(title)')
+        .order('completed_at', { ascending: false })
+        .limit(5);
+
+      setRecentActivity(activity || []);
+    } catch (err: any) {
+      console.error('Dashboard fetch error:', err.message);
+    } finally {
       setLoading(false);
-      setIsDeployModalOpen(false);
-      toast({
-        type: 'success',
-        title: 'Deployment Successful',
-        description: 'Advanced Calculus Midterm is now live for all students.'
-      });
-    }, 1500);
+    }
   };
 
-  const stats = [
-    { 
-      label: 'Total Documents Processed', 
-      value: '1,482', 
-      change: '+12% vs last month', 
-      icon: FileText,
-      color: 'text-blue-400'
-    },
-    { 
-      label: 'Active Quizzes', 
-      value: '34', 
-      change: '+4 Active', 
-      icon: Zap,
-      color: 'text-purple-400'
-    },
-    { 
-      label: 'Participants Evaluated', 
-      value: '8,901', 
-      change: '+854 this week', 
-      icon: Users,
-      color: 'text-emerald-400'
-    }
-  ];
-
-  const deployments = [
-    { 
-      name: 'Advanced Calculus Midterm', 
-      id: 'QZ-1042', 
-      subject: 'Mathematics', 
-      status: 'Deploying', 
-      rate: 45,
-      color: 'bg-blue-500',
-      icon: Beaker
-    },
-    { 
-      name: 'Organic Chemistry Basics', 
-      id: 'QZ-0988', 
-      subject: 'Science', 
-      status: 'Active', 
-      rate: 92,
-      color: 'bg-emerald-500',
-      icon: Beaker
-    },
-    { 
-      name: 'European History Essay', 
-      id: 'QZ-0851', 
-      subject: 'Humanities', 
-      status: 'Draft', 
-      rate: 0,
-      color: 'bg-slate-500',
-      icon: History
-    }
-  ];
-
   return (
-    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      {/* System Overview Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-2xl font-bold text-white mb-1">System Overview</h1>
-          <p className="text-[var(--color-text-secondary)] text-sm">Real-time metrics for AI Quiz deployment and evaluation.</p>
+    <div className="space-y-12 animate-in fade-in duration-1000">
+      {/* Premium Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-white/5 pb-10">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-extrabold text-white tracking-tight leading-none">System Overview</h1>
+          <p className="text-sm text-[var(--color-text-secondary)] font-medium">Real-time metrics for AI Quiz deployment and performance.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <button className="btn-secondary px-4 py-2 text-xs flex items-center gap-2">
-            <Calendar className="w-4 h-4" />
-            Last 30 Days
-          </button>
-          <button 
-            onClick={() => setIsDeployModalOpen(true)}
-            className="btn-primary px-4 py-2 text-xs flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            New Deployment
-          </button>
-        </div>
-      </div>
-
-      {/* New Deployment Modal */}
-      <Modal 
-        isOpen={isDeployModalOpen} 
-        onClose={() => setIsDeployModalOpen(false)} 
-        title="New Deployment"
-        maxWidth="lg"
-      >
-        <div className="space-y-6">
-          <div className="space-y-2">
-            <Label>Quiz Title</Label>
-            <Input placeholder="e.g., Final Exam - Fall 2024" />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Assessment Material</Label>
-            <div className="border-2 border-dashed border-white/5 rounded-xl p-10 flex flex-col items-center justify-center gap-4 bg-white/[0.01] hover:bg-white/[0.03] hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group">
-              <div className="w-12 h-12 bg-white/5 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Upload className="w-6 h-6 text-[var(--color-text-dim)] group-hover:text-[var(--color-accent-blue)]" />
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-bold text-white">Click to upload or drag and drop</p>
-                <p className="text-xs text-[var(--color-text-dim)] mt-1">PDF, DOCX, or ZIP (Max 50MB)</p>
-              </div>
+        
+        <div className="flex items-center gap-4">
+          <div className="relative group">
+            <div className="absolute inset-0 bg-blue-500/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity rounded-full" />
+            <div className="relative flex items-center gap-3 px-5 py-2.5 bg-white/5 border border-white/10 rounded-2xl hover:border-white/20 transition-all cursor-pointer">
+              <Calendar className="w-4 h-4 text-blue-400" />
+              <input 
+                type="date" 
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-transparent text-sm font-semibold text-white outline-none [color-scheme:dark]"
+              />
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Target Audience</Label>
-            <div className="relative">
-              <select className="w-full input-field appearance-none cursor-pointer">
-                <option>All Enrolled Students</option>
-                <option>Advanced Tier Only</option>
-                <option>Trial Participants</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-white/5">
-            <Button variant="secondary" onClick={() => setIsDeployModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleDeploy} disabled={loading} className="min-w-[180px]">
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : (
-                <>
-                  Deploy Assessment
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Confirmation Modal Example (can be triggered from anywhere) */}
-      <ConfirmationModal
-        isOpen={isConfirmModalOpen}
-        onClose={() => setIsConfirmModalOpen(false)}
-        onConfirm={() => toast({ type: 'info', title: 'Action Confirmed', description: 'Your request has been processed.' })}
-        title="Submit Answers?"
-        description="You are about to submit your final answers for this module. This action cannot be undone."
-        confirmText="Confirm Submission"
-        cancelText="Return to Quiz"
-      />
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {stats.map((stat, i) => (
-          <div key={i} className="stat-card group cursor-default">
-            <div className="flex items-start justify-between mb-4">
-              <div className={`p-3 rounded-xl bg-white/5 border border-white/5 group-hover:border-white/10 transition-colors ${stat.color}`}>
-                <stat.icon className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-bold bg-white/5 px-2 py-1 rounded-full text-[var(--color-text-secondary)] border border-white/5">
-                {stat.change}
-              </span>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-[var(--color-text-dim)] uppercase tracking-wider mb-1">{stat.label}</p>
-              <h3 className="text-3xl font-bold text-white tracking-tight">{stat.value}</h3>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Live Deployments Table */}
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-white">Live Deployments</h2>
-          <button className="text-[var(--color-accent-blue)] text-xs font-semibold hover:underline flex items-center gap-1 group">
-            View All <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-          </button>
-        </div>
-
-        <div className="glass-card overflow-hidden border-white/5">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-white/5 bg-white/[0.01]">
-                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Quiz Name</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Subject</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Status</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em]">Completion Rate</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-[0.15em] text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {deployments.map((quiz, i) => (
-                  <tr key={i} className="group hover:bg-white/[0.02] transition-colors">
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center">
-                          <quiz.icon className="w-4 h-4 text-[var(--color-text-secondary)]" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold text-white group-hover:text-[var(--color-accent-blue)] transition-colors">{quiz.name}</p>
-                          <p className="text-[10px] text-[var(--color-text-dim)] font-mono mt-0.5">ID: {quiz.id}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <span className="px-3 py-1 rounded-full bg-white/5 border border-white/5 text-[10px] font-medium text-[var(--color-text-secondary)]">
-                        {quiz.subject}
-                      </span>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${quiz.status === 'Active' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : quiz.status === 'Deploying' ? 'bg-blue-500 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.5)]' : 'bg-slate-500'}`} />
-                        <span className="text-xs font-medium text-white">{quiz.status}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden min-w-[100px]">
-                          <div 
-                            className={`h-full ${quiz.color} transition-all duration-1000 ease-out`} 
-                            style={{ width: `${quiz.rate}%` }}
-                          />
-                        </div>
-                        <span className="text-xs font-mono font-medium text-[var(--color-text-secondary)] min-w-[3ch]">{quiz.rate}%</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5 text-right">
-                      <button 
-                        onClick={() => setIsConfirmModalOpen(true)}
-                        className="p-2 text-[var(--color-text-dim)] hover:text-white transition-colors"
-                      >
-                        <MoreVertical className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </div>
       </div>
 
-      {/* System Health / Tiles Section */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: 'AI Core', status: 'Operational', color: 'border-emerald-500/30 text-emerald-400 bg-emerald-500/5', id: '01' },
-          { label: 'RBAC Net', status: '3 Secure Nodes', color: 'border-blue-500/30 text-blue-400 bg-blue-500/5', id: '02' },
-          { label: 'Vault', status: '82% Volume', color: 'border-amber-500/30 text-amber-400 bg-amber-500/5', id: '03' },
-          { label: 'Protocols', status: 'v4.2.0 Final', color: 'border-slate-500/30 text-slate-400 bg-slate-500/5', id: '04' }
-        ].map((item, i) => (
-          <div key={i} className={`p-4 border rounded-xl transition-all hover:-translate-y-1 hover:shadow-lg ${item.color}`}>
-            <span className="text-[10px] font-mono opacity-50 block mb-1">{item.id}</span>
-            <p className="text-xs font-bold uppercase tracking-tighter mb-0.5">{item.label}</p>
-            <p className="text-[10px] opacity-70">{item.status}</p>
+      {/* Re-designed Stats: Larger, cleaner, non-uppercase */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+        <ModernStatCard 
+          label="Total Submissions" 
+          value={stats.totalSubmissions} 
+          subValue="+12% from yesterday" 
+          icon={Activity} 
+          color="blue"
+        />
+        <ModernStatCard 
+          label="Average Success" 
+          value={`${stats.avgScore}%`} 
+          subValue="+5.2% vs last week" 
+          icon={Trophy} 
+          color="emerald"
+        />
+        <ModernStatCard 
+          label="Documents Sync" 
+          value={stats.totalDocs} 
+          subValue="Real-time synchronized" 
+          icon={FileText} 
+          color="indigo"
+        />
+        <ModernStatCard 
+          label="Time Engagement" 
+          value="24m" 
+          subValue="-2m avg per student" 
+          icon={Timer} 
+          color="amber"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+        {/* Activity Feed: More editorial/premium layout */}
+        <div className="lg:col-span-8 space-y-8">
+          <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-bold text-white flex items-center gap-4">
+              <div className="w-2 h-8 bg-blue-500 rounded-full" />
+              Recent Submissions
+            </h2>
+            <button className="text-sm font-semibold text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1 group">
+              View Analytics <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </button>
           </div>
-        ))}
+
+          <div className="space-y-4">
+            {recentActivity.map((item) => (
+              <Card key={item.id} className="p-5 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-all group border-l-0">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-5">
+                    <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/10 group-hover:scale-110 transition-transform">
+                      <UserIcon className="w-6 h-6 text-white/40" />
+                    </div>
+                    <div>
+                      <p className="text-base font-bold text-white mb-0.5">{item.student?.full_name}</p>
+                      <p className="text-sm text-[var(--color-text-secondary)] font-medium">{item.quiz?.title}</p>
+                    </div>
+                  </div>
+                  <div className="text-right flex items-center gap-8">
+                    <div className="hidden md:block">
+                      <p className="text-[10px] text-[var(--color-text-dim)] font-bold mb-1">SUBMITTED</p>
+                      <p className="text-xs font-semibold text-white/60">
+                        {new Date(item.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                    <div className={`px-4 py-2 rounded-xl border ${item.score >= 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-white/5 border-white/10 text-white'}`}>
+                      <p className="text-xl font-black font-heading tracking-tighter">{item.score}%</p>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+
+        {/* Sidebar Insights: Cleaner hierarchy */}
+        <div className="lg:col-span-4 space-y-10">
+          <div className="space-y-6">
+            <h2 className="text-2xl font-bold text-white">System Insights</h2>
+            <Card className="p-8 border-white/5 bg-gradient-to-br from-blue-500/20 via-transparent to-transparent space-y-6 overflow-hidden relative">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-3xl rounded-full -mr-16 -mt-16" />
+              <div>
+                <p className="text-xs font-bold text-blue-400 mb-2">Most Challenging</p>
+                <h3 className="text-xl font-bold text-white leading-tight">Advanced Calculus Midterm 2024</h3>
+              </div>
+              <div className="space-y-4">
+                <div className="flex justify-between text-sm font-medium">
+                  <span className="text-white/60">Success Rate</span>
+                  <span className="text-white">54%</span>
+                </div>
+                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.5)] transition-all duration-1000" style={{ width: '54%' }} />
+                </div>
+              </div>
+              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed italic">
+                "Students are struggling with Question #14. Consider reviewing integration by parts."
+              </p>
+            </Card>
+
+            <Card className="p-6 border-white/5 bg-white/[0.01] space-y-6">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.1)]">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">Cloud Status</p>
+                  <p className="text-xs text-emerald-500/80 font-semibold italic">All Systems Operational</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/5">
+                <div>
+                  <p className="text-[10px] font-bold text-white/30 mb-1">LATENCY</p>
+                  <p className="text-sm font-bold text-white">24ms</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-white/30 mb-1">UPTIME</p>
+                  <p className="text-sm font-bold text-white">99.99%</p>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+function ModernStatCard({ label, value, subValue, icon: Icon, color }: any) {
+  const colorMap: any = {
+    blue: 'from-blue-500/20 to-transparent text-blue-400',
+    emerald: 'from-emerald-500/20 to-transparent text-emerald-400',
+    indigo: 'from-indigo-500/20 to-transparent text-indigo-400',
+    amber: 'from-amber-500/20 to-transparent text-amber-400'
+  };
+
+  return (
+    <Card className="relative p-8 border-white/5 bg-white/[0.01] hover:bg-white/[0.03] transition-all group overflow-hidden border-l-0">
+      <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${colorMap[color].split(' ')[0]}`} />
+      <div className="flex items-start justify-between mb-8">
+        <div className={`p-3 rounded-2xl bg-white/5 border border-white/10 group-hover:scale-110 transition-transform ${colorMap[color].split(' ')[1]}`}>
+          <Icon className="w-6 h-6" />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <h3 className="text-4xl font-extrabold text-white tracking-tighter leading-none">{value}</h3>
+        <p className="text-sm font-semibold text-white/80">{label}</p>
+        <p className="text-xs text-[var(--color-text-dim)] pt-2 font-medium">{subValue}</p>
+      </div>
+    </Card>
+  );
+}
+
+function UserIcon(props: any) {
+  return (
+    <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
   );
 }

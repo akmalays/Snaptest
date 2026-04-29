@@ -238,7 +238,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
       <div className="flex items-center gap-4 justify-center py-6 border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.01]">
         <Button variant="secondary" onClick={() => addQuestion('multiple-choice')}>
           <ListOrdered className="w-4 h-4 mr-2" />
-          Add Multiple Choice
+           Add Multiple Choice
         </Button>
         <Button variant="secondary" onClick={() => addQuestion('essay')}>
           <Type className="w-4 h-4 mr-2" />
