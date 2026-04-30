@@ -28,15 +28,10 @@ import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-
   if (!currentUser) return null;
 
-  // Student RBAC: Only show Test page
-  if (currentUser.role === 'student') {
-    return <StudentTest store={store} />;
-  }
+  const [activeTab, setActiveTab] = useState(currentUser.role === 'admin' ? 'dashboard' : 'test');
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   const NavItem = ({ id, label, icon: Icon }: { id: string, label: string, icon: any }) => {
     const isActive = activeTab === id;
@@ -51,15 +46,21 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       </button>
     );
   };
-  const menuItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-    { id: 'library', label: 'File Manager', icon: Files },
-    { id: 'custom-test', label: 'Custom Test', icon: Settings2 },
-    { id: 'modules', label: 'Modules', icon: BookOpen },
-    { id: 'test', label: 'Start Test', icon: Play },
-    { id: 'results', label: 'Scores', icon: BarChart3 },
-    { id: 'settings', label: 'Settings', icon: Settings },
-  ];
+  const menuItems = currentUser.role === 'admin' 
+    ? [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+        { id: 'library', label: 'File Manager', icon: Files },
+        { id: 'custom-test', label: 'Custom Test', icon: Settings2 },
+        { id: 'modules', label: 'Modules', icon: BookOpen },
+        { id: 'test', label: 'Start Test', icon: Play },
+        { id: 'results', label: 'Scores', icon: BarChart3 },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ]
+    : [
+        { id: 'test', label: 'Start Test', icon: Play },
+        { id: 'modules', label: 'Modules', icon: BookOpen },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ];
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-deep)] flex font-sans text-[var(--color-text-primary)]">

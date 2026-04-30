@@ -14,6 +14,7 @@ import {
   Layout
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { supabase } from '../lib/supabase';
 
 export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const { activeTest } = store;
@@ -30,15 +31,49 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
     }
   }, [activeTest]);
 
-  const handleFinishTest = useCallback(() => {
-    setTestCompleted(true);
-    setTestStarted(false);
-    toast({
-      type: 'success',
-      title: 'Test Submitted',
-      description: 'Your responses have been recorded successfully.'
-    });
-  }, [toast]);
+  const handleFinishTest = useCallback(async () => {
+    if (!activeTest || !store.currentUser) return;
+
+    // Calculate MCQ Score
+    const mcqs = activeTest.questions.filter(q => q.type === 'multiple-choice');
+    const correctMcqs = mcqs.reduce((acc, q) => {
+      return acc + (answers[q.id] === q.correctAnswerIndex ? 1 : 0);
+    }, 0);
+
+    const hasEssay = activeTest.questions.some(q => q.type === 'essay');
+    const initialScore = mcqs.length > 0 ? (correctMcqs / mcqs.length) * 100 : 0;
+
+    try {
+      const { error } = await supabase
+        .from('attempts')
+        .insert({
+          student_id: store.currentUser.id,
+          quiz_id: activeTest.id,
+          score: initialScore,
+          total_questions: activeTest.questions.length,
+          correct_answers: correctMcqs,
+          answers: answers,
+          status: hasEssay ? 'pending' : 'graded',
+          completed_at: new Date().toISOString()
+        });
+
+      if (error) throw error;
+
+      setTestCompleted(true);
+      setTestStarted(false);
+      toast({
+        type: 'success',
+        title: 'Test Submitted',
+        description: 'Your responses have been recorded successfully.'
+      });
+    } catch (err: any) {
+      toast({
+        type: 'error',
+        title: 'Submission Failed',
+        description: err.message
+      });
+    }
+  }, [activeTest, store.currentUser, answers, toast]);
 
   // Timer Logic
   useEffect(() => {

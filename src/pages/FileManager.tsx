@@ -61,6 +61,7 @@ interface FileType {
   size: string;
   status: 'uploaded' | 'processing' | 'completed';
   folderId: string | null;
+  storagePath: string;
 }
 
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
@@ -68,13 +69,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const activeTestId = activeTest?.id;
   
   // File System State
-  const [folders, setFolders] = useState<FolderType[]>([
-    { id: 'f1', name: 'Science' },
-    { id: 'f2', name: 'History' }
-  ]);
-  const [files, setFiles] = useState<FileType[]>([
-    { id: '1', name: 'Biology_Module_3.pdf', size: '2.4 MB', status: 'completed', folderId: 'f1' },
-  ]);
+  const [folders, setFolders] = useState<FolderType[]>([]);
+  const [files, setFiles] = useState<FileType[]>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
   // Quiz Management State
@@ -124,6 +120,32 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         }));
 
         setQuizzes(formattedQuizzes);
+        // Fetch File Folders
+        const { data: fFolders, error: ffError } = await supabase
+          .from('file_folders')
+          .select('*')
+          .order('name');
+        
+        if (ffError) throw ffError;
+        setFolders(fFolders);
+
+        // Fetch Files
+        const { data: fileData, error: fError } = await supabase
+          .from('files')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (fError) throw fError;
+        
+        const formattedFiles: FileType[] = fileData.map(f => ({
+          id: f.id,
+          name: f.name,
+          size: f.size,
+          status: 'uploaded',
+          folderId: f.folder_id,
+          storagePath: f.storage_path
+        }));
+        setFiles(formattedFiles);
       } catch (err: any) {
         console.error('Error fetching data:', err.message);
       }
@@ -155,12 +177,14 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [isGenConfirmOpen, setIsGenConfirmOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isFolderDeleteModalOpen, setIsFolderDeleteModalOpen] = useState(false);
   const [quizToDelete, setQuizToDelete] = useState<QuizType | null>(null);
   const [fileToShare, setFileToShare] = useState<FileType | null>(null);
+  const [folderToDelete, setFolderToDelete] = useState<FolderType | null>(null);
+  const [folderToEdit, setFolderToEdit] = useState<FolderType | null>(null);
+  const [isFolderEditModalOpen, setIsFolderEditModalOpen] = useState(false);
   const [pendingFileToGen, setPendingFileToGen] = useState<string | null>(null);
-  const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
-  const [editingFolder, setEditingFolder] = useState<FolderType | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [newQuizFolderName, setNewQuizFolderName] = useState('');
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
@@ -175,6 +199,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [results, setResults] = useState<GeneratedQuestion[]>([]);
   const [activeFileName, setActiveFileName] = useState('');
   const [detectedAnswers, setDetectedAnswers] = useState(false);
+  const [questionCount, setQuestionCount] = useState(5);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -203,23 +228,48 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       if (uploadError) throw uploadError;
 
+      const fileSizeStr = (file.size / (1024 * 1024)).toFixed(1) + ' MB';
+
+      // Insert into database
+      const { data: dbFile, error: dbError } = await supabase
+        .from('files')
+        .insert({
+          name: file.name,
+          size: fileSizeStr,
+          folder_id: currentFolderId,
+          created_by: currentUser.id,
+          storage_path: filePath
+        })
+        .select()
+        .single();
+
+      if (dbError) throw dbError;
+
       const newFile: FileType = {
-        id: Math.random().toString(36).substring(7),
-        name: file.name,
-        size: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
+        id: dbFile.id,
+        name: dbFile.name,
+        size: dbFile.size,
         status: 'uploaded',
-        folderId: currentFolderId
+        folderId: dbFile.folder_id,
+        storagePath: dbFile.storage_path
       };
+      
       setFiles(prev => [newFile, ...prev]);
+
+      // PRO TIP: Immediately start processing if this was an AI generation trigger
+      // We already have the 'file' object in memory!
+      console.log("File uploaded successfully, starting direct processing...");
+      await processFileData(file, file.name);
       toast({
         type: 'success',
         title: 'File Uploaded',
-        description: `${file.name} saved to storage.`
+        description: `${file.name} saved to ${currentFolderId ? 'current folder' : 'library root'}.`
       });
     } catch (error: any) {
       toast({ type: 'error', title: 'Upload Failed', description: error.message });
     } finally {
       setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -251,8 +301,116 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
   const finishGeneration = async (fileName: string) => {
     try {
-      const extractedText = "This is a document about Cell Biology, focusing on mitochondria, osmosis, and mitosis. Mitochondria provide ATP. Osmosis is water movement. Mitosis is cell division.";
-      const aiQuestions = await generateQuestionsFromText(extractedText, 5);
+      // 1. Find the file in our local state to get its storage path
+      console.log("Starting generation for file:", fileName);
+      const targetFile = files.find(f => f.name === fileName);
+      
+      if (!targetFile) {
+        console.error("Available files:", files);
+        throw new Error(`File "${fileName}" not found in your library.`);
+      }
+
+      // 2. Access the file via Public URL (since it's a PUBLIC bucket)
+      const path = targetFile.storagePath;
+      console.log("Accessing file via Public URL:", path);
+      
+      if (!path) {
+        throw new Error(`File "${fileName}" does not have a valid storage path.`);
+      }
+
+      // ---------------------------------------------------------
+      // SMART SEARCH: If path might be wrong, try to find it by listing
+      // ---------------------------------------------------------
+      const folderPath = path.includes('/') ? path.split('/')[0] : '';
+      console.log("Listing files in folder:", folderPath || "root");
+      
+      const { data: folderFiles, error: listError } = await supabase.storage
+        .from('materials')
+        .list(folderPath, {
+          limit: 100,
+          offset: 0,
+          sortBy: { column: 'name', order: 'desc' }
+        });
+
+      if (listError) console.warn("Could not list files for smart search:", listError);
+      
+      // Try to find the actual file in the folder by name if direct path fails
+      let actualPath = path;
+      if (folderFiles && folderFiles.length > 0) {
+        console.log("Files found in storage folder:", folderFiles.map(f => f.name));
+        
+        // Find the first file in that folder if we can't find a perfect name match
+        // Since usually there's only 1 file being processed per session
+        const matchingFile = folderFiles.find(f => 
+          f.name === path.split('/').pop() || 
+          fileName.includes(f.name) ||
+          f.name.includes(fileName.split('.')[0])
+        ) || folderFiles[0]; // Fallback to the first file found in the user's folder
+        
+        if (matchingFile) {
+          // ENSURE the path is folder/filename
+          const baseFolder = path.split('/')[0];
+          actualPath = `${baseFolder}/${matchingFile.name}`;
+          console.log("Smart search found matching file at:", actualPath);
+        }
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from('materials')
+        .getPublicUrl(actualPath);
+
+      console.log("Final Fetch URL:", publicUrlData?.publicUrl);
+      
+      try {
+        const response = await fetch(publicUrlData.publicUrl);
+        if (!response.ok) {
+          throw new Error(`HTTP Error: ${response.status} - ${response.statusText}`);
+        }
+        
+        const blob = await response.blob();
+        await processFileData(blob, fileName);
+      } catch (fetchError: any) {
+        console.warn("Public fetch failed, trying direct SDK download as fallback...", fetchError);
+        
+        const { data, error } = await supabase.storage
+          .from('materials')
+          .download(actualPath);
+
+        if (error) throw error;
+        if (!data) throw new Error("Could not retrieve file data");
+        await processFileData(data, fileName);
+      }
+    } catch (error: any) {
+      console.error("AI Generation Error:", error);
+      setIsGenerating(false);
+      toast({ 
+        type: 'error', 
+        title: 'AI Error', 
+        description: error.message || 'Failed to process document.' 
+      });
+    }
+  };
+
+  const processFileData = async (data: Blob, fileName: string) => {
+    try {
+      // 3. Convert Blob to Base64 for Gemini
+      const reader = new FileReader();
+      const base64Promise = new Promise<string>((resolve) => {
+        reader.onloadend = () => {
+          const base64 = (reader.result as string).split(',')[1];
+          resolve(base64);
+        };
+      });
+      reader.readAsDataURL(data);
+      const fileBase64 = await base64Promise;
+
+      // 4. Send to Gemini with the real data
+      const aiQuestions = await generateQuestionsFromText(
+        `File name: ${fileName}`, 
+        questionCount, 
+        fileBase64, 
+        data.type
+      );
       
       const hasAnswers = fileName.toLowerCase().includes('quiz');
       setDetectedAnswers(hasAnswers);
@@ -262,33 +420,95 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       toast({
         type: 'success',
         title: 'AI Analysis Complete',
-        description: `Produced ${aiQuestions.length} professional questions.`
+        description: `Produced ${aiQuestions.length} professional questions based on ${fileName}.`
       });
-    } catch (error) {
+    } catch (error: any) {
+      console.error("AI Generation Error:", error);
       setIsGenerating(false);
-      toast({ type: 'error', title: 'AI Error', description: 'Failed to process document.' });
+      toast({ 
+        type: 'error', 
+        title: 'AI Error', 
+        description: error.message || 'Failed to process document.' 
+      });
     }
   };
 
-  const handleCreateFolder = () => {
-    if (!newFolderName.trim()) return;
-    const newFolder: FolderType = {
-      id: Math.random().toString(36).substring(7),
-      name: newFolderName.trim()
-    };
-    setFolders([...folders, newFolder]);
-    setNewFolderName('');
-    setIsFolderModalOpen(false);
-    toast({ type: 'success', title: 'Folder Created', description: `"${newFolder.name}" has been added.` });
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim() || !currentUser) return;
+    try {
+      const { data, error } = await supabase
+        .from('file_folders')
+        .insert({ 
+          name: newFolderName.trim(),
+          created_by: currentUser.id
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setFolders([...folders, data]);
+      setNewFolderName('');
+      setIsFolderModalOpen(false);
+      toast({ type: 'success', title: 'Folder Created', description: `"${data.name}" has been added.` });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Error', description: err.message });
+    }
   };
 
-  const handleRenameFolder = () => {
-    if (!editingFolder || !newFolderName.trim()) return;
-    setFolders(folders.map(f => f.id === editingFolder.id ? { ...f, name: newFolderName.trim() } : f));
-    setIsRenameModalOpen(false);
-    setEditingFolder(null);
-    setNewFolderName('');
-    toast({ type: 'success', title: 'Folder Renamed', description: 'Changes saved successfully.' });
+  const handleUpdateFolder = async () => {
+    if (!folderToEdit || !newFolderName.trim()) return;
+    try {
+      const { error } = await supabase
+        .from('file_folders')
+        .update({ name: newFolderName.trim() })
+        .eq('id', folderToEdit.id);
+
+      if (error) throw error;
+      setFolders(folders.map(f => f.id === folderToEdit.id ? { ...f, name: newFolderName.trim() } : f));
+      setIsFolderEditModalOpen(false);
+      setFolderToEdit(null);
+      setNewFolderName('');
+      toast({ type: 'success', title: 'Folder Updated', description: 'Folder name has been changed.' });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Update Failed', description: err.message });
+    }
+  };
+
+  const handleDeleteFolder = async () => {
+    if (!folderToDelete) return;
+    try {
+      // Logic: Move all files in this folder to Root (null)
+      const { error: moveError } = await supabase
+        .from('files')
+        .update({ folder_id: null })
+        .eq('folder_id', folderToDelete.id);
+
+      if (moveError) throw moveError;
+
+      // Delete the folder
+      const { error: deleteError } = await supabase
+        .from('file_folders')
+        .delete()
+        .eq('id', folderToDelete.id);
+
+      if (deleteError) throw deleteError;
+
+      setFolders(folders.filter(f => f.id !== folderToDelete.id));
+      setFiles(files.map(f => f.folderId === folderToDelete.id ? { ...f, folderId: null } : f));
+      
+      if (currentFolderId === folderToDelete.id) setCurrentFolderId(null);
+      
+      setIsFolderDeleteModalOpen(false);
+      setFolderToDelete(null);
+      toast({ 
+        type: 'success', 
+        title: 'Folder Deleted', 
+        description: 'Folder removed. All files have been moved to Root.' 
+      });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Delete Failed', description: err.message });
+    }
   };
 
   const handleMoveFile = (folderId: string | null) => {
@@ -319,12 +539,6 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     } catch (err: any) {
       toast({ type: 'error', title: 'Move Failed', description: err.message });
     }
-  };
-
-  const handleDeleteFolder = (id: string) => {
-    setFolders(folders.filter(f => f.id !== id));
-    setFiles(files.map(f => f.folderId === id ? { ...f, folderId: null } : f));
-    toast({ type: 'info', title: 'Folder Deleted', description: 'Files have been moved to library root.' });
   };
 
   const handleDeleteQuiz = async (quiz: QuizType) => {
@@ -485,7 +699,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Sidebar Library */}
-        <div className="lg:col-span-4 space-y-8 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
+        <div className="lg:col-span-4 min-w-0 space-y-8 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
           {/* Documents Section */}
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
@@ -514,15 +728,40 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             </div>
             
             <div className="space-y-3">
-              {filteredFolders.map(folder => (
+               {filteredFolders.map(folder => (
                 <Card 
                   key={folder.id} 
                   onClick={() => setCurrentFolderId(folder.id)}
                   className="p-3 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group bg-white/[0.01]"
                 >
-                  <div className="flex items-center gap-3">
-                    <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
-                    <span className="text-sm font-bold text-white truncate">{folder.name}</span>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
+                      <span className="text-sm font-bold text-white truncate">{folder.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFolderToEdit(folder);
+                          setNewFolderName(folder.name);
+                          setIsFolderEditModalOpen(true);
+                        }}
+                        className="p-1 hover:bg-white/10 rounded text-[var(--color-text-dim)] hover:text-white transition-colors"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                      </button>
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFolderToDelete(folder);
+                          setIsFolderDeleteModalOpen(true);
+                        }}
+                        className="p-1 hover:bg-red-500/20 rounded text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
                 </Card>
               ))}
@@ -532,9 +771,10 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   key={file.id}
                   file={file}
                   isActive={activeFileName === file.name && isGenerating}
-                  onSelect={startAIGeneration}
+                  onSelect={() => {}} // Just visual selection if needed later
                   onMove={(f) => { setMovingFile(f); setIsMoveModalOpen(true); }}
                   onShare={(f) => { setFileToShare(f); setIsShareModalOpen(true); }}
+                  onGenerate={startAIGeneration}
                 />
               ))}
             </div>
@@ -664,7 +904,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   <div className="w-20 h-20 bg-[var(--color-accent-blue)]/10 rounded-full flex items-center justify-center animate-pulse">
                     <BrainCircuit className="w-10 h-10 text-[var(--color-accent-blue)]" />
                   </div>
-                  <div className="absolute inset-0 bg-[var(--color-accent-blue)]/20 blur-2xl rounded-full -z-10" />
+                  <div className="absolute inset-0 bg-[var(--color-accent-blue)]/20 blur-2xl rounded-full -z-10"></div>
                 </div>
                 <h3 className="text-xl font-bold text-white mb-6">AI Engine Active</h3>
                 <div className="w-full max-w-sm space-y-4 text-center">
@@ -688,7 +928,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                     </div>
                     <div>
                       <h2 className="font-bold text-white leading-tight">{selectedQuiz?.title || 'Newly Generated Questions'}</h2>
-                      <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-widest font-bold">
+                      <p className="text-[12px] text-[var(--color-text-dim)]">
                         {results.length > 0 ? 'Review and save to your library' : 'Viewing saved content'}
                       </p>
                     </div>
@@ -696,11 +936,11 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   {results.length > 0 && (
                     <div className="flex items-center gap-3">
                       <Button variant="secondary" size="sm" disabled={isSaving}>
-                        <Settings2 className="w-3 h-3" />
+                        <Settings2 className="w-3 h-3 mr-2" />
                         Refine
                       </Button>
                       <Button size="sm" onClick={handleSaveQuiz} disabled={isSaving}>
-                        {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                        {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 mr-2" />}
                         {isSaving ? 'Saving...' : 'Save to Library'}
                       </Button>
                     </div>
@@ -791,27 +1031,6 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       </Modal>
 
       <Modal 
-        isOpen={isRenameModalOpen} 
-        onClose={() => setIsRenameModalOpen(false)}
-        title="Rename Folder"
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label>New Folder Name</Label>
-            <Input 
-              value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
-              autoFocus
-            />
-          </div>
-          <div className="flex justify-end gap-3 pt-4">
-            <Button variant="secondary" onClick={() => setIsRenameModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleRenameFolder}>Save Changes</Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal 
         isOpen={isMoveModalOpen} 
         onClose={() => setIsMoveModalOpen(false)}
         title="Move to Folder"
@@ -851,12 +1070,41 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       <ConfirmationModal
         isOpen={isGenConfirmOpen}
         onClose={() => setIsGenConfirmOpen(false)}
-        onConfirm={confirmGeneration}
-        title="Generate AI Questions?"
-        description={`You are about to analyze "${pendingFileToGen}" using Gemini AI. This process will extract content and generate professional assessment questions.`}
-        confirmText="Start Analysis"
-        cancelText="Cancel"
-      />
+        onConfirm={() => pendingFileToGen && confirmGeneration()}
+        title="AI Question Generation"
+        description="Snaptest AI will analyze your document and generate professional assessment questions based on its content."
+        confirmText="Generate Questions"
+        type="info"
+      >
+        <div className="space-y-4">
+          {pendingFileToGen && (
+            <div className="p-3 bg-white/5 border border-white/10 rounded-xl mb-4">
+              <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-widest font-bold mb-1">Target Document</p>
+              <p className="text-sm font-bold text-white truncate">{pendingFileToGen}</p>
+            </div>
+          )}
+          
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-[var(--color-text-dim)]">Number of Questions</span>
+            <span className="text-sm font-bold text-[var(--color-accent-blue)]">{questionCount}</span>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {[10,25,50,100].map(num => (
+              <button
+                key={num}
+                onClick={() => setQuestionCount(num)}
+                className={`py-2 rounded-lg border text-sm font-bold transition-all ${
+                  questionCount === num 
+                  ? 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)] text-white shadow-[0_0_15px_rgba(59,130,246,0.2)]' 
+                  : 'bg-white/5 border-white/5 text-[var(--color-text-dim)] hover:bg-white/10'
+                }`}
+              >
+                {num}
+              </button>
+            ))}
+          </div>
+        </div>
+      </ConfirmationModal>
       <Modal 
         isOpen={isActivateModalOpen} 
         onClose={() => setIsActivateModalOpen(false)}
@@ -978,6 +1226,47 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         confirmText="Share Now"
         cancelText="Cancel"
         type="info"
+      />
+
+      <Modal
+        isOpen={isFolderEditModalOpen}
+        onClose={() => {
+          setIsFolderEditModalOpen(false);
+          setFolderToEdit(null);
+          setNewFolderName('');
+        }}
+        title="Rename Folder"
+      >
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <Label htmlFor="editFolderName">Folder Name</Label>
+            <Input 
+              id="editFolderName"
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Enter new name..."
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-3">
+            <Button variant="secondary" onClick={() => setIsFolderEditModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleUpdateFolder}>Save Changes</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmationModal
+        isOpen={isFolderDeleteModalOpen}
+        onClose={() => {
+          setIsFolderDeleteModalOpen(false);
+          setFolderToDelete(null);
+        }}
+        onConfirm={handleDeleteFolder}
+        title="Delete Folder"
+        description={`Are you sure you want to delete "${folderToDelete?.name}"? All files within this folder will be moved to the Root directory.`}
+        confirmText="Delete Folder"
+        cancelText="Cancel"
+        type="danger"
       />
     </div>
   );

@@ -13,24 +13,25 @@ interface FileItemProps {
   onSelect: (fileName: string) => void;
   onMove: (file: any) => void;
   onShare?: (file: any) => void;
+  onGenerate?: (fileName: string) => void;
 }
 
-export const FileItem: React.FC<FileItemProps> = ({ file, isActive, onSelect, onMove, onShare }) => {
+export const FileItem: React.FC<FileItemProps> = ({ file, isActive, onSelect, onMove, onShare, onGenerate }) => {
   return (
     <Card 
       className={`p-4 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group ${isActive ? 'ring-1 ring-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/5' : ''}`}
     >
       <div className="flex items-center gap-4">
-        <div className="flex-1 flex items-center gap-4" onClick={() => onSelect(file.name)}>
+        <div className="flex-1 min-w-0 flex items-center gap-4" onClick={() => onSelect(file.name)}>
           <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center flex-shrink-0 group-hover:bg-[var(--color-accent-blue)]/10 transition-colors">
             <FileText className="w-5 h-5 text-[var(--color-text-dim)] group-hover:text-[var(--color-accent-blue)]" />
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-white truncate">{file.name}</p>
+          <div className="flex-1 min-w-0 overflow-hidden">
+            <p className="text-sm font-bold text-white truncate block w-full">{file.name}</p>
             <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-wider mt-1">{file.size} // {file.status}</p>
           </div>
         </div>
-        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+        <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
           {onShare && (
             <div className="relative group/tooltip">
               <button 
@@ -55,7 +56,19 @@ export const FileItem: React.FC<FileItemProps> = ({ file, isActive, onSelect, on
               Move to Folder
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[var(--color-text-dim)]" />
+          {onGenerate && (
+            <div className="relative group/tooltip">
+              <button 
+                onClick={(e) => { e.stopPropagation(); onGenerate(file.name); }}
+                className="p-1.5 text-[var(--color-accent-blue)] hover:bg-[var(--color-accent-blue)]/10 rounded-md"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+            Create Questions
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Card>

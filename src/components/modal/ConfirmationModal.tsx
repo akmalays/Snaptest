@@ -12,6 +12,7 @@ interface ConfirmationModalProps {
   confirmText?: string;
   cancelText?: string;
   type?: 'info' | 'warning' | 'danger';
+  children?: React.ReactNode;
 }
 
 export function ConfirmationModal({
@@ -22,7 +23,8 @@ export function ConfirmationModal({
   description,
   confirmText = 'Confirm',
   cancelText = 'Cancel',
-  type = 'info'
+  type = 'info',
+  children
 }: ConfirmationModalProps) {
   const icons = {
     info: <HelpCircle className="w-8 h-8 text-[var(--color-accent-blue)]" />,
@@ -44,9 +46,15 @@ export function ConfirmationModal({
         </div>
 
         <h3 className="text-xl font-bold text-white mb-2">{title}</h3>
-        <p className="text-sm text-[var(--color-text-secondary)] mb-8 leading-relaxed">
+        <p className="text-sm text-[var(--color-text-secondary)] mb-6 leading-relaxed">
           {description}
         </p>
+
+        {children && (
+          <div className="w-full mb-8">
+            {children}
+          </div>
+        )}
 
         <div className="flex flex-col gap-3 w-full">
           <Button 

@@ -103,15 +103,17 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
 
   const handleStartGrading = (attempt: AttemptType) => {
     setSelectedAttempt(attempt);
-    // Initialize grading scores from existing feedback or defaults
     const initialGrading: Record<string, { score: number, note: string }> = {};
-    attempt.quiz.questions.forEach(q => {
-      const existing = attempt.essay_feedback?.find(f => f.question_id === q.id);
+    
+    const questions = attempt.quiz?.questions || [];
+    questions.forEach(q => {
+      const existing = attempt.essay_feedback?.find((f: any) => f.question_id === q.id);
       initialGrading[q.id] = {
         score: existing?.score || 0,
         note: existing?.note || ''
       };
     });
+    
     setGradingScores(initialGrading);
     setIsGradingModalOpen(true);
   };
@@ -126,10 +128,17 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         note: (data as { score: number, note: string }).note
       }));
 
-      // Calculate new total score
-      const mcqScore = selectedAttempt.score; // Assuming 'score' initially holds MCQ score
-      const essayTotal = feedbackArray.reduce((acc, curr) => acc + curr.score, 0);
-      const finalScore = mcqScore + essayTotal;
+      // Total potential score (assuming each question is worth 100 points or normalized to %)
+      // For now, let's just keep the MCQ percentage and add essay points? 
+      // Better: Calculate final % based on all questions
+      const mcqs = selectedAttempt.quiz.questions.filter(q => q.type === 'multiple-choice');
+      const essays = selectedAttempt.quiz.questions.filter(q => q.type === 'essay');
+      
+      const mcqCorrectCount = selectedAttempt.correct_answers || 0;
+      const essayScoreTotal = feedbackArray.reduce((acc, curr) => acc + curr.score, 0);
+      
+      // Normalized score: (correct_mcqs + essay_scores/100) / total_questions * 100
+      const finalScore = Math.round(((mcqCorrectCount + (essayScoreTotal / 100)) / selectedAttempt.total_questions) * 100);
 
       const { error } = await supabase
         .from('attempts')
@@ -142,7 +151,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
 
       if (error) throw error;
 
-      toast({ type: 'success', title: 'Grading Complete', description: `Final score for ${selectedAttempt.student.full_name} has been updated.` });
+      toast({ type: 'success', title: 'Grading Complete', description: `Final score for ${selectedAttempt.student.full_name} has been updated to ${finalScore}%.` });
       setIsGradingModalOpen(false);
       fetchData();
     } catch (err: any) {
@@ -326,10 +335,16 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
           </div>
 
           <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-            {selectedAttempt?.quiz.questions.map((q, idx) => {
-              const studentAnswer = selectedAttempt.answers?.find(a => a.question_id === q.id)?.answer_text;
+            {selectedAttempt?.quiz?.questions?.map((q, idx) => {
+              const studentAnswer = (selectedAttempt.answers as any)?.[q.id];
               const isEssay = q.type === 'essay';
+              const isMCQ = q.type === 'multiple-choice';
               
+              let displayAnswer = studentAnswer;
+              if (isMCQ && typeof studentAnswer === 'number') {
+                displayAnswer = q.options?.[studentAnswer] || `Option ${String.fromCharCode(65 + studentAnswer)}`;
+              }
+
               return (
                 <Card key={q.id} className="p-6 border-white/5 bg-white/[0.02]">
                   <div className="flex gap-4">
@@ -338,9 +353,9 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                       <div>
                         <p className="text-sm font-bold text-white mb-2">{q.text}</p>
                         <div className="p-4 rounded-xl bg-black/20 border border-white/5">
-                          <p className="text-[10px] uppercase tracking-widest text-white/30 font-bold mb-2">Student Answer</p>
+                          <p className="text-[10px] text-white/30 font-bold mb-2">Student Answer</p>
                           <p className="text-sm text-[var(--color-text-secondary)] italic">
-                            {studentAnswer || 'No answer provided.'}
+                            {displayAnswer || 'No answer provided.'}
                           </p>
                         </div>
                       </div>
@@ -348,16 +363,18 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                       {isEssay && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-white/5">
                           <div className="space-y-2">
-                            <Label className="text-[10px] uppercase tracking-widest opacity-50">Points (0-100)</Label>
+                            <Label className="text-[10px] opacity-50">Points (0-100)</Label>
                             <Input 
                               type="number" 
+                              min="0"
+                              max="100"
                               value={gradingScores[q.id]?.score}
                               onChange={(e) => setGradingScores({...gradingScores, [q.id]: {...gradingScores[q.id], score: parseInt(e.target.value) || 0}})}
                               className="bg-white/5 border-white/10"
                             />
                           </div>
                           <div className="space-y-2">
-                            <Label className="text-[10px] uppercase tracking-widest opacity-50">Feedback Note</Label>
+                            <Label className="text-[10px] opacity-50">Feedback Note</Label>
                             <div className="relative">
                               <MessageSquare className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
                               <Input 

@@ -10,12 +10,15 @@ export function getAi() {
       console.warn("VITE_GEMINI_API_KEY missing. AI features will use fallback mock data.");
       return null;
     }
-    ai = new GoogleGenAI({ apiKey: key });
+    ai = new GoogleGenAI({ 
+      apiKey: key,
+      apiVersion: "v1beta"
+    });
   }
   return ai;
 }
 
-export async function generateQuestionsFromText(text: string, numQuestions: number = 5): Promise<Question[]> {
+export async function generateQuestionsFromText(text: string, numQuestions: number = 5, fileData?: string, mimeType?: string): Promise<Question[]> {
   const genAI = getAi();
   
   if (!genAI) {
@@ -36,48 +39,64 @@ export async function generateQuestionsFromText(text: string, numQuestions: numb
 
     PEDAGOGICAL RULES:
     1. BLOOM'S TAXONOMY: Mix questions across different levels (Recall, Understanding, and Application).
-    2. DISTRACTOR QUALITY: All 4 options must be plausible. Avoid obviously wrong or "silly" answers.
-    3. NO AMBIGUITY: Each question must have exactly one clearly correct answer based on the text.
-    4. CONTEXTUAL INTEGRITY: Use specific facts, terms, or data points from the provided text.
-    5. UNIQUENESS: Do not repeat concepts or ask the same fact in different ways.
+    2. DISTRACTOR QUALITY: All 4 options must be plausible.
+    3. NO AMBIGUITY: Each question must have exactly one clearly correct answer.
+    4. CONTEXTUAL INTEGRITY: Use facts from the text.
+    5. CASING & GRAMMAR: Use standard Sentence Case. DO NOT use all-caps for questions or options unless it's a technical acronym (e.g., DNA, NASA).
+
+    OUTPUT FORMAT:
+    Return ONLY a JSON array of objects with this structure:
+    [
+      {
+        "text": "Question text here",
+        "options": ["Option A", "Option B", "Option C", "Option D"],
+        "correctAnswerIndex": 0
+      }
+    ]
 
     TASK:
-    1. If the text already contains multiple-choice questions and their answers, extract them accurately.
-    2. If there are no questions or not enough to reach ${numQuestions}, generate new ones following the RULES above.
-    3. The language of the output MUST match the language of the source text.
+    Generate ${numQuestions} questions.
+    The language of the output MUST match the language of the source text.
 
     TEXT TO ANALYZE:
     ${text}
   `;
 
   try {
-    const result = await genAI.models.generateContent({
-      model: "gemini-1.5-pro",
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-             type: Type.OBJECT,
-             properties: {
-               text: { type: Type.STRING },
-               options: { 
-                 type: Type.ARRAY, 
-                 items: { type: Type.STRING },
-                 minItems: 4,
-                 maxItems: 4
-               },
-               correctAnswerIndex: { type: Type.NUMBER }
-             },
-             required: ["text", "options", "correctAnswerIndex"]
-          }
+    const parts: any[] = [{ text: prompt }];
+    
+    if (fileData && mimeType) {
+      parts.push({
+        inlineData: {
+          data: fileData,
+          mimeType: mimeType
         }
-      }
+      });
+    }
+
+    const result = await genAI.models.generateContent({
+      model: "models/gemini-2.5-flash",
+      contents: [{ role: "user", parts }]
     });
 
-    const rawText = result.text || "[]";
-    const parsed = JSON.parse(rawText.trim());
+    // Safety check for candidates and text
+    const candidates = result.candidates || [];
+    const firstCandidate = candidates[0];
+    const rawText = firstCandidate?.content?.parts?.[0]?.text;
+
+    if (!rawText) {
+      console.warn("Gemini returned empty response:", result);
+      throw new Error("AI returned an empty response. Please try again.");
+    }
+
+    // Clean JSON output safely
+    const rawTextString = String(rawText || "");
+    const cleanedText = rawTextString.trim()
+      .replace(/^```json\n?/, '')
+      .replace(/```$/, '')
+      .trim() || "[]";
+
+    const parsed = JSON.parse(cleanedText);
     
     return parsed.map((q: any, index: number) => ({
       id: `gen_q_${Date.now()}_${index}`,
