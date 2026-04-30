@@ -7,13 +7,18 @@ import React from 'react';
 import { useStore } from './hooks/useStore';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
+import { ToastProvider } from './hooks/useToast';
 
 export default function App() {
   const store = useStore();
 
-  if (!store.currentUser) {
-    return <Login onLogin={store.login} />;
-  }
-
-  return <Dashboard store={store} />;
+  return (
+    <ToastProvider>
+      {!store.currentUser ? (
+        <Login onLogin={store.login} />
+      ) : (
+        <Dashboard store={store} />
+      )}
+    </ToastProvider>
+  );
 }

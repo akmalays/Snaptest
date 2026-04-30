@@ -167,7 +167,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           ) : activeTab === 'results' ? (
             <ScoresPage store={store} />
           ) : activeTab === 'modules' ? (
-            <ModulesPage />
+            <ModulesPage store={store} />
           ) : activeTab === 'test' ? (
             <StudentTest store={store} />
           ) : activeTab === 'settings' ? (

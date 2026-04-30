@@ -91,6 +91,14 @@ export function useStore() {
       }
       
       setActiveTest(quiz);
+
+      // Broadcast the change to everyone immediately
+      supabase.channel('active-test-channel').send({
+        type: 'broadcast',
+        event: 'TEST_CHANGED',
+        payload: { quizId: quiz?.id || null }
+      });
+
       toast({ type: 'success', title: quiz ? 'Test Activated' : 'Test Deactivated', description: quiz ? 'Students can now begin the assessment.' : 'Assessment is no longer public.' });
     } catch (err: any) {
       console.error('Error activating test:', err.message);
@@ -127,16 +135,26 @@ export function useStore() {
 
     fetchAndSetSelected();
 
-    // Subscribe to changes
-    const channel = supabase
+    // 1. Listen for Database Changes (Fallback)
+    const dbChannel = supabase
       .channel('public:quizzes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'quizzes' }, () => {
         fetchAndSetSelected();
       })
       .subscribe();
 
+    // 2. Listen for Real-time Broadcasts (Instant)
+    const broadcastChannel = supabase
+      .channel('active-test-channel')
+      .on('broadcast', { event: 'TEST_CHANGED' }, () => {
+        console.log("Real-time: Test status changed via broadcast");
+        fetchAndSetSelected();
+      })
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(dbChannel);
+      supabase.removeChannel(broadcastChannel);
     };
   }, []);
 
@@ -158,6 +176,7 @@ export function useStore() {
 
   return {
     currentUser,
+    login,
     logout,
     quizzes,
     saveQuiz,

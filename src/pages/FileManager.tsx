@@ -200,6 +200,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [activeFileName, setActiveFileName] = useState('');
   const [detectedAnswers, setDetectedAnswers] = useState(false);
   const [questionCount, setQuestionCount] = useState(5);
+  const [isRefining, setIsRefining] = useState(false);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -218,6 +219,20 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     setIsUploading(true);
     
     try {
+      // Check for duplicate filename in the current context
+      const isDuplicate = files.some(f => f.name === file.name && f.folderId === currentFolderId);
+      
+      if (isDuplicate) {
+        toast({
+          type: 'error',
+          title: 'Duplicate File',
+          description: `A file named "${file.name}" already exists in this folder.`
+        });
+        setIsUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+
       const fileExt = file.name.split('.').pop();
       const fileName = `${Math.random()}.${fileExt}`;
       const filePath = `${currentUser.id}/${fileName}`;
@@ -256,10 +271,6 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       
       setFiles(prev => [newFile, ...prev]);
 
-      // PRO TIP: Immediately start processing if this was an AI generation trigger
-      // We already have the 'file' object in memory!
-      console.log("File uploaded successfully, starting direct processing...");
-      await processFileData(file, file.name);
       toast({
         type: 'success',
         title: 'File Uploaded',
@@ -319,10 +330,10 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       }
 
       // ---------------------------------------------------------
-      // SMART SEARCH: If path might be wrong, try to find it by listing
+      // SMART SEARCH: Ensure we are looking in the user's specific folder
       // ---------------------------------------------------------
-      const folderPath = path.includes('/') ? path.split('/')[0] : '';
-      console.log("Listing files in folder:", folderPath || "root");
+      const folderPath = path.includes('/') ? path.split('/')[0] : (currentUser?.id || '');
+      console.log("Listing files in folder:", folderPath);
       
       const { data: folderFiles, error: listError } = await supabase.storage
         .from('materials')
@@ -349,8 +360,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         
         if (matchingFile) {
           // ENSURE the path is folder/filename
-          const baseFolder = path.split('/')[0];
-          actualPath = `${baseFolder}/${matchingFile.name}`;
+          actualPath = `${folderPath}/${matchingFile.name}`;
           console.log("Smart search found matching file at:", actualPath);
         }
       }
@@ -560,12 +570,22 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
   const handleShareModule = async (file: FileType) => {
     try {
+      // Ensure path is complete (folder/filename)
+      const fullPath = file.storagePath.includes('/') 
+        ? file.storagePath 
+        : `${currentUser?.id}/${file.storagePath}`;
+
+      // Get actual public URL from Supabase Storage
+      const { data: { publicUrl } } = supabase.storage
+        .from('materials')
+        .getPublicUrl(fullPath);
+
       const { error } = await supabase
         .from('learning_modules')
         .insert({
           title: file.name.replace(/\.[^/.]+$/, ""), // Remove extension
           description: `Comprehensive learning material extracted from ${file.name}.`,
-          file_url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', // Placeholder
+          file_url: publicUrl,
           file_type: file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'doc',
           file_size: file.size,
           author_id: currentUser?.id
@@ -613,27 +633,49 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
+  const handleRefineSavedQuiz = () => {
+    if (!selectedQuiz) return;
+    setResults([...selectedQuiz.questions]);
+    setActiveFileName(selectedQuiz.title);
+    setIsRefining(true);
+  };
+
   const handleSaveQuiz = async () => {
     if (!currentUser || results.length === 0) return;
     setIsSaving(true);
 
     try {
       const userId = currentUser?.id && currentUser.id.includes('-') ? currentUser.id : null;
+      let targetQuizId = selectedQuiz?.id;
 
-      const { data: quizData, error: quizError } = await supabase
-        .from('quizzes')
-        .insert({
-          title: activeFileName.split('.')[0],
-          created_by: userId,
-          description: `Generated from ${activeFileName}`,
-        })
-        .select()
-        .single();
+      if (!targetQuizId) {
+        // Create NEW quiz metadata
+        const { data: quizData, error: quizError } = await supabase
+          .from('quizzes')
+          .insert({
+            title: activeFileName.split('.')[0] || 'New Quiz',
+            created_by: userId,
+            description: `Generated from ${activeFileName || 'Manual Edit'}`,
+            folder_id: currentQuizFolderId
+          })
+          .select()
+          .single();
 
-      if (quizError) throw quizError;
+        if (quizError) throw quizError;
+        targetQuizId = quizData.id;
+      } else {
+        // UPDATE existing quiz (just questions for now, as metadata is handled separately)
+        // Clear existing questions first
+        const { error: deleteError } = await supabase
+          .from('questions')
+          .delete()
+          .eq('quiz_id', targetQuizId);
+
+        if (deleteError) throw deleteError;
+      }
 
       const questionsToInsert = results.map(q => ({
-        quiz_id: quizData.id,
+        quiz_id: targetQuizId,
         text: q.text,
         options: q.options,
         correct_answer_index: q.correctAnswerIndex
@@ -646,21 +688,31 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       if (qError) throw qError;
 
       // Update local state
-      const newQuiz: QuizType = {
-        id: quizData.id,
-        title: activeFileName.split('.')[0],
-        questions: results,
-        folderId: currentQuizFolderId,
-        createdAt: new Date().toISOString().split('T')[0]
-      };
-      setQuizzes([newQuiz, ...quizzes]);
+      if (!selectedQuiz) {
+        const newQuiz: QuizType = {
+          id: targetQuizId,
+          title: activeFileName.split('.')[0] || 'New Quiz',
+          questions: results,
+          folderId: currentQuizFolderId,
+          createdAt: new Date().toISOString().split('T')[0]
+        };
+        setQuizzes([newQuiz, ...quizzes]);
+      } else {
+        setQuizzes(quizzes.map(q => q.id === targetQuizId ? { ...q, questions: results } : q));
+      }
 
       toast({
         type: 'success',
-        title: 'Quiz Saved',
-        description: 'Quiz and questions have been added to the database.'
+        title: selectedQuiz ? 'Quiz Updated' : 'Quiz Saved',
+        description: selectedQuiz ? 'Changes have been saved to the existing quiz.' : 'Quiz and questions have been added to the database.'
       });
+      
+      setIsRefining(false);
       setResults([]);
+      // If we were updating, refresh the selection to show new questions
+      if (selectedQuiz) {
+        setSelectedQuiz({ ...selectedQuiz, questions: [...results] });
+      }
     } catch (error: any) {
       toast({ type: 'error', title: 'Save Failed', description: error.message });
     } finally {
@@ -921,7 +973,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-6"
               >
-                <div className="flex items-center justify-between border-b border-white/5 pb-4">
+                <div className="border-b border-white/5 pb-4 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className={`p-2 rounded-lg border ${results.length > 0 ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-white/5 border-white/10'}`}>
                       {results.length > 0 ? <Sparkles className="w-4 h-4 text-emerald-500" /> : <Eye className="w-4 h-4 text-white" />}
@@ -933,64 +985,219 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                       </p>
                     </div>
                   </div>
-                  {results.length > 0 && (
-                    <div className="flex items-center gap-3">
-                      <Button variant="secondary" size="sm" disabled={isSaving}>
-                        <Settings2 className="w-3 h-3 mr-2" />
-                        Refine
-                      </Button>
-                      <Button size="sm" onClick={handleSaveQuiz} disabled={isSaving}>
-                        {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 mr-2" />}
-                        {isSaving ? 'Saving...' : 'Save to Library'}
-                      </Button>
-                    </div>
-                  )}
-                  {selectedQuiz && (
-                    <Button 
-                      size="sm" 
-                      onClick={() => handleSetAsTest(selectedQuiz)}
-                      className={activeTestId === selectedQuiz.id ? 'bg-emerald-600' : ''}
-                    >
-                      <Play className="w-3 h-3 mr-2" />
-                      {activeTestId === selectedQuiz.id ? 'Active Test' : 'Set as Test'}
-                    </Button>
-                  )}
+                  
+                  <div className="flex items-center justify-end flex-wrap gap-3">
+                    {results.length > 0 && (
+                      <>
+                        <Button 
+                          variant={isRefining ? "secondary" : "outline"} 
+                          size="sm" 
+                          disabled={isSaving}
+                          onClick={() => setIsRefining(!isRefining)}
+                        >
+                          <Settings2 className="w-3 h-3 mr-2" />
+                          {isRefining ? 'Finish Editing' : 'Refine'}
+                        </Button>
+                        <Button size="sm" onClick={handleSaveQuiz} disabled={isSaving || isRefining}>
+                          {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 mr-2" />}
+                          {isSaving ? 'Saving...' : 'Save to Library'}
+                        </Button>
+                      </>
+                    )}
+                    
+                    {selectedQuiz && (
+                      <>
+                        {!isRefining && (
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={handleRefineSavedQuiz}
+                          >
+                            <Settings2 className="w-3 h-3 mr-2" />
+                            Refine
+                          </Button>
+                        )}
+                        {isRefining && (
+                          <Button 
+                            variant="secondary" 
+                            size="sm" 
+                            onClick={() => {
+                              setIsRefining(false);
+                              setResults([]);
+                            }}
+                          >
+                            <X className="w-3 h-3 mr-2" />
+                            Cancel
+                          </Button>
+                        )}
+                        {isRefining ? (
+                          <Button 
+                            size="sm" 
+                            onClick={handleSaveQuiz} 
+                            disabled={isSaving}
+                          >
+                            {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 mr-2" />}
+                            Update Quiz
+                          </Button>
+                        ) : (
+                          <Button 
+                            size="sm" 
+                            onClick={() => handleSetAsTest(selectedQuiz)}
+                            className={activeTestId === selectedQuiz.id ? 'bg-emerald-600' : ''}
+                          >
+                            <Play className="w-3 h-3 mr-2" />
+                            {activeTestId === selectedQuiz.id ? 'Active Test' : 'Set as Test'}
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
+                <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar pb-10">
                   {(results.length > 0 ? results : selectedQuiz?.questions || []).map((q, idx) => (
-                    <Card key={q.id} className="p-6 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-colors relative group">
+                    <Card key={q.id} className={`p-6 border-white/5 bg-white/[0.02] transition-all relative group ${isRefining ? 'ring-1 ring-emerald-500/30' : ''}`}>
                       <div className="flex gap-6">
                         <div className="flex flex-col items-center gap-2 mt-1">
                           <span className="font-mono text-xs text-[var(--color-text-dim)]">{String(idx + 1).padStart(2, '0')}</span>
                           <Badge variant="outline" className="text-[8px] px-1.5 py-0">
                             {q.type === 'essay' ? 'Essay' : 'MCQ'}
                           </Badge>
+                          {isRefining && (
+                            <button 
+                              onClick={() => setResults(results.filter(rq => rq.id !== q.id))}
+                              className="mt-4 p-1.5 text-red-500/50 hover:text-red-500 hover:bg-red-500/5 rounded-md transition-all"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                         <div className="space-y-4 flex-1">
-                          <p className="text-sm font-bold text-white leading-relaxed">{q.text}</p>
+                          {isRefining ? (
+                            <textarea 
+                              value={q.text}
+                              onChange={(e) => {
+                                const newResults = [...results];
+                                newResults[idx].text = e.target.value;
+                                setResults(newResults);
+                              }}
+                              className="w-full bg-white/5 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-emerald-500/50 min-h-[80px]"
+                            />
+                          ) : (
+                            <p className="text-sm font-bold text-white leading-relaxed">{q.text}</p>
+                          )}
                           
                           {q.type === 'essay' ? (
                             q.correctAnswerText ? (
                               <div className="p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5">
                                 <p className="text-[10px] uppercase tracking-widest text-emerald-500 font-bold mb-1">Answer Reference</p>
-                                <p className="text-[11px] text-emerald-400/90 italic">{q.correctAnswerText}</p>
+                                {isRefining ? (
+                                  <textarea 
+                                    value={q.correctAnswerText}
+                                    onChange={(e) => {
+                                      const newResults = [...results];
+                                      newResults[idx].correctAnswerText = e.target.value;
+                                      setResults(newResults);
+                                    }}
+                                    className="w-full bg-transparent border-none text-[11px] text-emerald-400/90 italic outline-none p-0 min-h-[40px]"
+                                  />
+                                ) : (
+                                  <p className="text-[11px] text-emerald-400/90 italic">{q.correctAnswerText}</p>
+                                )}
                               </div>
                             ) : null
                           ) : (
                             <div className="grid grid-cols-2 gap-3">
-                              {q.options?.map((opt, oIdx) => (
-                                <div key={oIdx} className={`text-[11px] px-3 py-2 rounded-lg border flex items-center justify-between ${oIdx === q.correctAnswerIndex ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400 font-bold' : 'border-white/5 bg-white/5 text-[var(--color-text-secondary)]'}`}>
-                                  <span>{opt}</span>
-                                  {oIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
+                              {q.options.map((opt, optIdx) => (
+                                <div 
+                                  key={optIdx} 
+                                  className={`p-3 rounded-xl border text-xs transition-all relative group/option ${
+                                    !isRefining && optIdx === q.correctAnswerIndex 
+                                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 font-bold' 
+                                      : 'bg-white/5 border-white/5 text-[var(--color-text-secondary)]'
+                                  }`}
+                                >
+                                  {isRefining ? (
+                                    <div className="flex items-center gap-2">
+                                      <input 
+                                        type="radio" 
+                                        name={`correct-${q.id}`}
+                                        checked={optIdx === q.correctAnswerIndex}
+                                        onChange={() => {
+                                          const newResults = [...results];
+                                          newResults[idx].correctAnswerIndex = optIdx;
+                                          setResults(newResults);
+                                        }}
+                                        className="w-3 h-3 accent-emerald-500"
+                                      />
+                                      <input 
+                                        value={opt}
+                                        onChange={(e) => {
+                                          const newResults = [...results];
+                                          newResults[idx].options[optIdx] = e.target.value;
+                                          setResults(newResults);
+                                        }}
+                                        className="bg-transparent border-none outline-none text-white w-full"
+                                      />
+                                      <button 
+                                        onClick={() => {
+                                          const newResults = [...results];
+                                          newResults[idx].options.splice(optIdx, 1);
+                                          if (newResults[idx].correctAnswerIndex === optIdx) newResults[idx].correctAnswerIndex = 0;
+                                          else if (newResults[idx].correctAnswerIndex > optIdx) newResults[idx].correctAnswerIndex--;
+                                          setResults(newResults);
+                                        }}
+                                        className="opacity-0 group-hover/option:opacity-100 p-1 hover:text-red-500"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center justify-between">
+                                      <span>{opt}</span>
+                                      {optIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
+                                    </div>
+                                  )}
                                 </div>
                               ))}
+                              {isRefining && (
+                                <button 
+                                  onClick={() => {
+                                    const newResults = [...results];
+                                    newResults[idx].options.push('New Option');
+                                    setResults(newResults);
+                                  }}
+                                  className="p-3 rounded-xl border border-dashed border-white/10 text-xs text-[var(--color-text-dim)] hover:border-emerald-500/30 hover:text-white transition-all flex items-center justify-center gap-2"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  Add Option
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
                       </div>
                     </Card>
                   ))}
+                  
+                  {isRefining && (
+                    <button 
+                      onClick={() => {
+                        const newQ = {
+                          id: Math.random().toString(36).substring(2, 9),
+                          text: 'New Question',
+                          type: 'mcq' as const,
+                          options: ['Option 1', 'Option 2', 'Option 3', 'Option 4'],
+                          correctAnswerIndex: 0
+                        };
+                        setResults([...results, newQ]);
+                      }}
+                      className="w-full py-8 border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center gap-3 text-[var(--color-text-dim)] hover:border-emerald-500/30 hover:text-white hover:bg-emerald-500/5 transition-all group"
+                    >
+                      <Plus className="w-8 h-8 group-hover:scale-110 transition-transform" />
+                      <span className="font-bold text-sm">Add New Question</span>
+                    </button>
+                  )}
                 </div>
               </motion.div>
             ) : (

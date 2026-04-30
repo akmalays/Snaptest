@@ -8,11 +8,14 @@ import {
   Eye, 
   User as UserIcon,
   Clock,
-  Loader2
+  Loader2,
+  Trash2
 } from 'lucide-react';
 import { Modal } from '../components/modal/Modal';
+import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { supabase } from '../lib/supabase';
-
+import { useStore } from '../hooks/useStore';
+import { useToast } from '../hooks/useToast';
 interface Module {
   id: string;
   title: string;
@@ -24,11 +27,21 @@ interface Module {
   size: string;
 }
 
-export function ModulesPage() {
+interface ModulesPageProps {
+  store: any;
+}
+
+export function ModulesPage({ store }: ModulesPageProps) {
   const [modules, setModules] = useState<Module[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [moduleToDelete, setModuleToDelete] = useState<Module | null>(null);
+  
+  const { currentUser } = store;
+  const { toast } = useToast();
+  const isAdmin = currentUser?.role === 'admin';
 
   useEffect(() => {
     const fetchModules = async () => {
@@ -37,22 +50,40 @@ export function ModulesPage() {
           .from('learning_modules')
           .select(`
             *,
+            author_id,
             profiles:author_id (full_name)
           `)
           .order('created_at', { ascending: false });
 
         if (error) throw error;
         
-        const formatted: Module[] = data.map(m => ({
-          id: m.id,
-          title: m.title,
-          description: m.description,
-          type: m.file_type as 'pdf' | 'doc',
-          fileUrl: m.file_url,
-          author: m.profiles?.full_name || 'Administrator',
-          updatedAt: new Date(m.created_at).toLocaleDateString(),
-          size: m.file_size
-        }));
+        const formatted: Module[] = data.map(m => {
+          // Handle profiles which might be an object or an array depending on the join
+          const profile = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
+          
+          let fileUrl = m.file_url;
+          // AUTO-REPAIR: If URL is missing the user folder ID (404 fix)
+          const bucketMarker = '/public/materials/';
+          if (fileUrl && fileUrl.includes(bucketMarker)) {
+            const pathAfterMarker = fileUrl.split(bucketMarker)[1];
+            // If there's no slash in the remaining path, it means the userId folder is missing
+            if (pathAfterMarker && !pathAfterMarker.includes('/')) {
+              fileUrl = fileUrl.replace(bucketMarker, `${bucketMarker}${m.author_id}/`);
+              console.log(`Auto-repaired module URL: ${fileUrl}`);
+            }
+          }
+          
+          return {
+            id: m.id,
+            title: m.title,
+            description: m.description,
+            type: m.file_type as 'pdf' | 'doc',
+            fileUrl: fileUrl,
+            author: profile?.full_name || 'Administrator',
+            updatedAt: new Date(m.created_at).toLocaleDateString(),
+            size: m.file_size
+          };
+        });
         setModules(formatted);
       } catch (err) {
         console.error('Fetch error:', err);
@@ -68,6 +99,36 @@ export function ModulesPage() {
     m.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
     m.description.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const handleDeleteModule = async () => {
+    if (!moduleToDelete) return;
+
+    try {
+      const { error } = await supabase
+        .from('learning_modules')
+        .delete()
+        .eq('id', moduleToDelete.id);
+
+      if (error) throw error;
+
+      setModules(prev => prev.filter(m => m.id !== moduleToDelete.id));
+      toast({
+        type: 'success',
+        title: 'Module Deleted',
+        description: `Successfully removed "${moduleToDelete.title}" from the library.`
+      });
+    } catch (err: any) {
+      console.error('Delete error:', err);
+      toast({
+        type: 'error',
+        title: 'Delete Failed',
+        description: err.message || 'An unexpected error occurred while deleting the module.'
+      });
+    } finally {
+      setIsDeleteModalOpen(false);
+      setModuleToDelete(null);
+    }
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -138,6 +199,18 @@ export function ModulesPage() {
                 <button className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-accent-blue)] hover:bg-[var(--color-accent-blue)]/5 rounded-lg transition-colors" title="Download">
                   <Download className="w-4 h-4" />
                 </button>
+                {isAdmin && (
+                  <button 
+                    onClick={() => {
+                      setModuleToDelete(module);
+                      setIsDeleteModalOpen(true);
+                    }}
+                    className="p-2 text-red-500/50 hover:text-red-500 hover:bg-red-500/5 rounded-lg transition-colors" 
+                    title="Delete Module"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </Card>
@@ -168,11 +241,24 @@ export function ModulesPage() {
         <div className="space-y-6">
           <div className="aspect-[4/5] w-full bg-slate-900 rounded-xl border border-white/10 overflow-hidden relative group">
             {selectedModule?.type === 'pdf' ? (
-              <iframe 
-                src={`${selectedModule.fileUrl}#toolbar=0`} 
-                className="w-full h-full"
-                title="PDF Preview"
-              />
+              <div className="w-full h-full bg-white relative">
+                <embed 
+                  src={`${selectedModule.fileUrl}#toolbar=0&navpanes=0&scrollbar=0`} 
+                  type="application/pdf"
+                  className="w-full h-full"
+                />
+                <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <a 
+                    href={selectedModule.fileUrl} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="p-2 bg-slate-900/80 text-white rounded-lg hover:bg-[var(--color-accent-blue)] transition-colors flex items-center gap-2 text-xs font-bold backdrop-blur-md border border-white/10"
+                  >
+                    <Eye className="w-3 h-3" />
+                    Open in New Tab
+                  </a>
+                </div>
+              </div>
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center p-12 text-center">
                 <div className="w-20 h-20 bg-blue-500/10 rounded-3xl flex items-center justify-center mb-6">
@@ -206,7 +292,20 @@ export function ModulesPage() {
               <Button variant="secondary" onClick={() => setSelectedModule(null)}>
                 Close
               </Button>
-              <Button>
+              <Button onClick={async () => {
+                if (!selectedModule) return;
+                const path = selectedModule.fileUrl.split('/public/materials/')[1];
+                const { data, error } = await supabase.storage.from('materials').download(path);
+                if (data) {
+                  const url = window.URL.createObjectURL(data);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = selectedModule.title + (selectedModule.type === 'pdf' ? '.pdf' : '.doc');
+                  document.body.appendChild(a);
+                  a.click();
+                  window.URL.revokeObjectURL(url);
+                }
+              }}>
                 <Download className="w-4 h-4 mr-2" />
                 Download ({selectedModule?.size})
               </Button>
@@ -214,6 +313,17 @@ export function ModulesPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={handleDeleteModule}
+        title="Delete Module"
+        description={`Are you sure you want to delete "${moduleToDelete?.title}"? This action cannot be undone and the file will be removed from the library.`}
+        confirmText="Delete Module"
+        type="danger"
+      />
     </div>
   );
 }
