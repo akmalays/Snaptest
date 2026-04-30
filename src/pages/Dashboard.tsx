@@ -57,6 +57,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         { id: 'settings', label: 'Settings', icon: Settings },
       ]
     : [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
         { id: 'test', label: 'Start Test', icon: Play },
         { id: 'modules', label: 'Modules', icon: BookOpen },
         { id: 'settings', label: 'Settings', icon: Settings },

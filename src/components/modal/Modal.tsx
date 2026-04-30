@@ -88,7 +88,7 @@ export function Modal({
             )}
 
             {/* Body */}
-            <div className="p-8">
+            <div className="p-8 max-h-[calc(90vh-80px)] overflow-y-auto custom-scrollbar">
               {children}
             </div>
           </motion.div>

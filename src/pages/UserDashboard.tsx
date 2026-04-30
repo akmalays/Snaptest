@@ -3,59 +3,195 @@ import { Card, Button, Badge } from '../components/ui';
 import { useStore } from '../hooks/useStore';
 import { FileText, Clock, PlayCircle, Award, CheckCircle2, ArrowRight } from 'lucide-react';
 import { Quiz, QuizAttempt } from '../types';
+import { supabase } from '../lib/supabase';
+import { Search, ChevronLeft, MessageSquare, AlertCircle, Timer, X } from 'lucide-react';
+
+interface DetailedAttempt extends QuizAttempt {
+  status: 'pending' | 'graded';
+  essay_feedback?: { question_id: string; score: number; note: string }[];
+  quiz?: {
+    questions: any[];
+  };
+}
 
 export function UserDashboard({ store }: { store: ReturnType<typeof useStore> }) {
+  const { currentUser } = store;
   const [takingQuiz, setTakingQuiz] = useState<Quiz | null>(null);
-  const [viewingResult, setViewingResult] = useState<QuizAttempt | null>(null);
+  const [viewingResult, setViewingResult] = useState<DetailedAttempt | null>(null);
+  const [realAttempts, setRealAttempts] = useState<DetailedAttempt[]>([]);
+  const [availableQuizzes, setAvailableQuizzes] = useState<Quiz[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchData();
+  }, [currentUser]);
+
+  const fetchData = async () => {
+    if (!currentUser) return;
+    setLoading(true);
+    try {
+      // Fetch user's attempts
+      const { data: attemptsData } = await supabase
+        .from('attempts')
+        .select(`
+          *,
+          quiz:quizzes(title, questions(*))
+        `)
+        .eq('student_id', currentUser.id)
+        .order('completed_at', { ascending: false });
+
+      // Fetch all active quizzes
+      const { data: quizzesData } = await supabase
+        .from('quizzes')
+        .select('*, questions(*)')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
+
+      setRealAttempts((attemptsData || []).map(a => ({
+        ...a,
+        quizTitle: a.quiz?.title,
+        completedAt: new Date(a.completed_at).getTime(),
+        totalQuestions: a.total_questions,
+        userId: a.student_id
+      })));
+      setAvailableQuizzes(quizzesData || []);
+    } catch (err) {
+      console.error('Fetch error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   if (takingQuiz) {
-    return <TakeQuiz quiz={takingQuiz} store={store} onComplete={(attempt) => {
+    return <TakeQuiz quiz={takingQuiz} store={store} onComplete={() => {
       setTakingQuiz(null);
-      setViewingResult(attempt);
+      fetchData();
     }} onCancel={() => setTakingQuiz(null)} />;
   }
 
   if (viewingResult) {
     return (
-      <div className="max-w-3xl mx-auto space-y-10 py-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-6">
-          <div>
-            <h2 className="text-2xl font-bold text-white">Assessment Summary</h2>
-            <p className="text-[var(--color-text-secondary)] text-sm">Detailed performance breakdown.</p>
-          </div>
-          <Button onClick={() => setViewingResult(null)} variant="secondary" size="sm">Back to Archive</Button>
-        </div>
-        
-        <Card variant="feature" className="text-center space-y-8 py-16 border-white/5 bg-white/[0.02]">
-          <div className="flex justify-center">
-            <div className="w-20 h-20 bg-[var(--color-accent-blue)]/10 rounded-2xl flex items-center justify-center border border-[var(--color-accent-blue)]/20 shadow-[0_0_30px_rgba(59,130,246,0.1)]">
-              <Award className="w-10 h-10 text-[var(--color-accent-blue)]" />
+      <div className="max-w-4xl mx-auto space-y-10 py-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="flex items-center justify-between border-b border-white/10 pb-6">
+          <div className="flex items-center gap-4">
+            <button 
+              onClick={() => setViewingResult(null)}
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/40 hover:text-white transition-all"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h2 className="text-2xl font-bold text-white tracking-tight">{viewingResult.quizTitle}</h2>
+              <div className="flex items-center gap-3 mt-1">
+                <Badge variant={viewingResult.status === 'graded' ? 'emerald' : 'secondary'}>
+                  {viewingResult.status === 'graded' ? 'Verification Complete' : 'Evaluation Pending'}
+                </Badge>
+                <span className="text-[10px] text-white/20 font-bold uppercase tracking-widest">
+                  {new Date(viewingResult.completedAt).toLocaleDateString()}
+                </span>
+              </div>
             </div>
           </div>
-          <div>
-            <h3 className="text-3xl font-bold text-white mb-2">{viewingResult.quizTitle}</h3>
-            <p className="text-xs font-bold text-[var(--color-text-dim)] uppercase tracking-[0.2em]">Final Certification // {new Date(viewingResult.completedAt).toLocaleDateString()}</p>
+          <div className="text-right">
+            <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-1">Final Score</p>
+            <p className="text-4xl font-black text-[var(--color-accent-blue)]">{viewingResult.score}%</p>
           </div>
-          <div className="py-8 relative">
-            <div className="absolute inset-0 bg-[var(--color-accent-blue)]/5 blur-3xl -z-10 rounded-full" />
-            <span className="text-8xl font-black text-white tracking-tighter">
-              {Math.round((viewingResult.score / viewingResult.totalQuestions) * 100)}<span className="text-4xl text-[var(--color-accent-blue)]">%</span>
-            </span>
-            <p className="text-lg font-medium text-[var(--color-text-secondary)] mt-4">
-              {viewingResult.score} of {viewingResult.totalQuestions} precisely verified.
-            </p>
-          </div>
-          <div className="pt-8 border-t border-white/5 max-w-sm mx-auto">
-            <p className="text-sm text-[var(--color-text-dim)] italic leading-relaxed">
-              "Your commitment to accuracy reflects the standards of this system."
-            </p>
-          </div>
-        </Card>
+        </div>
+        
+        <div className="grid grid-cols-1 gap-6">
+          {viewingResult.quiz?.questions.map((q, idx) => {
+            const studentAnswer = (viewingResult.answers as any)?.[q.id];
+            const hasResponse = studentAnswer !== undefined && studentAnswer !== null && studentAnswer !== '';
+            const feedback = viewingResult.essay_feedback?.find(f => f.question_id === q.id);
+            const isEssay = q.type === 'essay';
+            const isMCQ = q.type === 'multiple-choice';
+            
+            let displayAnswer = studentAnswer;
+            if (isMCQ && typeof studentAnswer === 'number') {
+              displayAnswer = q.options?.[studentAnswer] || `Option ${String.fromCharCode(65 + studentAnswer)}`;
+            }
+
+            const isCorrect = isMCQ && hasResponse && studentAnswer === q.correct_answer_index;
+
+            return (
+              <Card key={q.id} className="p-8 border-white/5 bg-white/[0.01] relative overflow-hidden group">
+                <div className={`absolute top-0 left-0 w-1 h-full transition-colors ${
+                  isMCQ && viewingResult.status === 'graded' 
+                    ? (isCorrect ? 'bg-emerald-500/40' : 'bg-red-500/40') 
+                    : 'bg-[var(--color-accent-blue)]/20'
+                }`} />
+                <div className="flex gap-6">
+                  <span className="text-sm font-mono text-white/10 mt-1">{String(idx + 1).padStart(2, '0')}</span>
+                  <div className="flex-1 space-y-6">
+                    <div className="flex justify-between items-start gap-4">
+                      <p className="text-lg font-bold text-white leading-relaxed">{q.text}</p>
+                      {isMCQ && viewingResult.status === 'graded' && (
+                        <div className={`flex-shrink-0 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${
+                          isCorrect ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border-red-500/20 text-red-400'
+                        }`}>
+                          {isCorrect ? 'Correct' : 'Wrong'}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <p className="text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Your Response</p>
+                      <div className={`p-5 rounded-2xl border ${
+                        isMCQ && viewingResult.status === 'graded' 
+                          ? (isCorrect ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-red-500/5 border-red-500/10')
+                          : 'bg-white/[0.02] border-white/5'
+                      } ${isEssay ? 'italic' : ''}`}>
+                        <p className={`${hasResponse ? 'text-white' : 'text-white/20 italic'}`}>
+                          {hasResponse ? displayAnswer : 'No response provided.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isMCQ && !isCorrect && viewingResult.status === 'graded' && (
+                      <div className="pt-6 border-t border-white/5 animate-in slide-in-from-top-2 duration-500">
+                        <div className="flex items-start gap-4 p-5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20">
+                          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
+                            <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest mb-1">Correct Solution</p>
+                            <p className="text-sm text-white/80 font-medium leading-relaxed">
+                              {q.options?.[q.correct_answer_index] || 'N/A'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {isEssay && feedback && (
+                      <div className="pt-6 border-t border-white/5 animate-in slide-in-from-top-2 duration-500">
+                        <div className="flex items-start gap-4 p-5 rounded-2xl bg-[var(--color-accent-blue)]/5 border border-[var(--color-accent-blue)]/20">
+                          <div className="w-10 h-10 rounded-xl bg-[var(--color-accent-blue)]/10 flex items-center justify-center border border-[var(--color-accent-blue)]/20">
+                            <MessageSquare className="w-5 h-5 text-[var(--color-accent-blue)]" />
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between mb-1">
+                              <p className="text-[10px] font-bold text-[var(--color-accent-blue)] uppercase tracking-widest">Admin Feedback</p>
+                              <p className="text-xs font-bold text-white">{feedback.score} pts</p>
+                            </div>
+                            <p className="text-sm text-white/80 leading-relaxed">
+                              {feedback.note || "Great effort! No specific notes provided."}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       </div>
     );
   }
 
-  const userAttempts = store.attempts.filter(a => a.userId === store.currentUser?.id);
+  const userAttempts = realAttempts;
 
   return (
     <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -82,10 +218,10 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                     <div className="flex justify-between items-start">
                       <div className="space-y-4">
                         <h3 className="font-bold text-white group-hover:text-[var(--color-accent-blue)] transition-colors">{quiz.title}</h3>
-                        <div className="flex items-center gap-6 text-[10px] font-mono text-[var(--color-text-dim)] uppercase tracking-wider">
-                          <span className="flex items-center gap-1.5"><FileText className="w-3 h-3" /> {quiz.questions.length} QS</span>
-                          <span className="flex items-center gap-1.5"><Clock className="w-3 h-3" /> {quiz.durationSeconds / 60} MIN</span>
-                        </div>
+                      <div className="flex items-center gap-6 text-[10px] font-mono text-white/30 uppercase tracking-wider">
+                        <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-[var(--color-accent-blue)]" /> {quiz.questions?.length || 0} QS</span>
+                        <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-amber-400" /> {quiz.durationSeconds / 60} MIN</span>
+                      </div>
                       </div>
                       {!hasTaken ? (
                         <Button onClick={() => setTakingQuiz(quiz)} size="sm">Engage</Button>
@@ -104,31 +240,48 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
 
         {/* Previous Results */}
         <div className="space-y-6">
-          <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-4">
+          <div className="flex items-center justify-between border-b border-white/10 pb-4">
             <h2 className="text-lg font-bold text-white">Certification History</h2>
             <Badge>{userAttempts.length}</Badge>
           </div>
           <div className="space-y-4">
-            {userAttempts.length === 0 ? (
-              <div className="py-20 text-center border border-dashed border-[var(--color-border)] rounded-xl">
-                <p className="text-xs text-[var(--color-text-dim)] uppercase tracking-widest font-bold">No Records</p>
+            {loading ? (
+              [1,2,3].map(i => <div key={i} className="h-24 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />)
+            ) : userAttempts.length === 0 ? (
+              <div className="py-20 text-center border border-dashed border-white/10 rounded-3xl">
+                <p className="text-xs text-white/20 uppercase tracking-widest font-bold">No Records Found</p>
               </div>
             ) : (
-              userAttempts.sort((a,b) => b.completedAt - a.completedAt).map(attempt => (
+              userAttempts.map(attempt => (
                 <div 
                   key={attempt.id} 
-                  className="p-6 glass-card glass-card-hover border-white/5 cursor-pointer group" 
+                  className="p-6 glass-card glass-card-hover border-white/5 cursor-pointer group flex justify-between items-center" 
                   onClick={() => setViewingResult(attempt)}
                 >
-                  <div className="flex justify-between items-center">
+                  <div className="flex gap-6 items-center">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
+                      attempt.status === 'graded' 
+                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
+                        : 'bg-white/5 border-white/10 text-white/20'
+                    }`}>
+                      {attempt.status === 'graded' ? <Award className="w-6 h-6" /> : <Timer className="w-6 h-6" />}
+                    </div>
                     <div>
                       <h3 className="font-bold text-white group-hover:text-[var(--color-accent-blue)] transition-colors">{attempt.quizTitle}</h3>
-                      <p className="text-[10px] font-mono text-[var(--color-text-dim)] mt-2 uppercase tracking-widest">{new Date(attempt.completedAt).toLocaleDateString()}</p>
+                      <div className="flex items-center gap-4 mt-2">
+                        <p className="text-[10px] font-mono text-white/30 uppercase tracking-widest">{new Date(attempt.completedAt).toLocaleDateString()}</p>
+                        <Badge variant={attempt.status === 'graded' ? 'emerald' : 'secondary'} className="h-5">
+                          {attempt.status === 'graded' ? 'Graded' : 'Pending Review'}
+                        </Badge>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-2xl font-black text-[var(--color-accent-blue)]">
-                        {attempt.score} <span className="text-xs font-mono text-[var(--color-text-dim)]">/ {attempt.totalQuestions}</span>
-                      </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-3xl font-black text-white">
+                      {attempt.score}<span className="text-xs text-white/20">%</span>
+                    </p>
+                    <div className="flex items-center gap-1.5 justify-end text-[12px] font-bold text-white/20 mt-1">
+                      View Report <ArrowRight className="w-2.5 h-2.5" />
                     </div>
                   </div>
                 </div>

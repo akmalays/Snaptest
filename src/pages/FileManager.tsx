@@ -191,6 +191,10 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [movingFile, setMovingFile] = useState<FileType | null>(null);
   const [activateConfig, setActivateConfig] = useState({ title: '', rules: '', time: '20' });
   const [targetQuiz, setTargetQuiz] = useState<QuizType | null>(null);
+  const [isQuizFolderEditModalOpen, setIsQuizFolderEditModalOpen] = useState(false);
+  const [isQuizFolderDeleteModalOpen, setIsQuizFolderDeleteModalOpen] = useState(false);
+  const [quizFolderToEdit, setQuizFolderToEdit] = useState<FolderType | null>(null);
+  const [quizFolderToDelete, setQuizFolderToDelete] = useState<FolderType | null>(null);
 
   const [isUploading, setIsUploading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -529,6 +533,57 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     toast({ type: 'success', title: 'File Moved', description: `Moved to ${folderId ? folders.find(f => f.id === folderId)?.name : 'Root'}.` });
   };
 
+  const handleRenameQuizFolder = async () => {
+    if (!quizFolderToEdit || !newQuizFolderName.trim()) return;
+    try {
+      const { error } = await supabase
+        .from('quiz_folders')
+        .update({ name: newQuizFolderName.trim() })
+        .eq('id', quizFolderToEdit.id);
+
+      if (error) throw error;
+      setQuizFolders(quizFolders.map(f => f.id === quizFolderToEdit.id ? { ...f, name: newQuizFolderName.trim() } : f));
+      setIsQuizFolderEditModalOpen(false);
+      setQuizFolderToEdit(null);
+      setNewQuizFolderName('');
+      toast({ type: 'success', title: 'Folder Renamed', description: 'Organization updated.' });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Rename Failed', description: err.message });
+    }
+  };
+
+  const handleDeleteQuizFolder = async () => {
+    if (!quizFolderToDelete) return;
+    try {
+      // 1. Move all quizzes in this folder to Root (null)
+      const { error: moveError } = await supabase
+        .from('quizzes')
+        .update({ folder_id: null })
+        .eq('folder_id', quizFolderToDelete.id);
+
+      if (moveError) throw moveError;
+
+      // 2. Delete the folder
+      const { error: deleteError } = await supabase
+        .from('quiz_folders')
+        .delete()
+        .eq('id', quizFolderToDelete.id);
+
+      if (deleteError) throw deleteError;
+
+      setQuizFolders(quizFolders.filter(f => f.id !== quizFolderToDelete.id));
+      setQuizzes(quizzes.map(q => q.folderId === quizFolderToDelete.id ? { ...q, folderId: null } : q));
+      
+      if (currentQuizFolderId === quizFolderToDelete.id) setCurrentQuizFolderId(null);
+      
+      setIsQuizFolderDeleteModalOpen(false);
+      setQuizFolderToDelete(null);
+      toast({ type: 'info', title: 'Folder Deleted', description: 'Folder removed. All tests moved to Root.' });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Delete Failed', description: err.message });
+    }
+  };
+
   const [isQuizMoveModalOpen, setIsQuizMoveModalOpen] = useState(false);
   const [movingQuiz, setMovingQuiz] = useState<QuizType | null>(null);
 
@@ -780,43 +835,47 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             </div>
             
             <div className="space-y-3">
-               {filteredFolders.map(folder => (
-                <Card 
-                  key={folder.id} 
-                  onClick={() => setCurrentFolderId(folder.id)}
-                  className="p-3 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group bg-white/[0.01]"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
-                      <span className="text-sm font-bold text-white truncate">{folder.name}</span>
-                    </div>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFolderToEdit(folder);
-                          setNewFolderName(folder.name);
-                          setIsFolderEditModalOpen(true);
-                        }}
-                        className="p-1 hover:bg-white/10 rounded text-[var(--color-text-dim)] hover:text-white transition-colors"
-                      >
-                        <Edit2 className="w-3 h-3" />
-                      </button>
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFolderToDelete(folder);
-                          setIsFolderDeleteModalOpen(true);
-                        }}
-                        className="p-1 hover:bg-red-500/20 rounded text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                </Card>
-              ))}
+              {filteredFolders.length > 0 && (
+                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
+                  {filteredFolders.map(folder => (
+                    <Card 
+                      key={folder.id} 
+                      onClick={() => setCurrentFolderId(folder.id)}
+                      className="p-3 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group bg-white/[0.01]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
+                          <span className="text-sm font-bold text-white truncate">{folder.name}</span>
+                        </div>
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFolderToEdit(folder);
+                              setNewFolderName(folder.name);
+                              setIsFolderEditModalOpen(true);
+                            }}
+                            className="p-1 hover:bg-white/10 rounded text-[var(--color-text-dim)] hover:text-white transition-colors"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                          </button>
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFolderToDelete(folder);
+                              setIsFolderDeleteModalOpen(true);
+                            }}
+                            className="p-1 hover:bg-red-500/20 rounded text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
 
               {filteredFiles.map(file => (
                 <FileItem 
@@ -866,21 +925,52 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
             <div className="space-y-3">
               {/* Quiz Folders */}
-              {currentQuizFolderId === null && quizFolders.map(folder => (
-                <Card 
-                  key={folder.id} 
-                  onClick={() => setCurrentQuizFolderId(folder.id)}
-                  className="p-3 border-white/5 hover:border-emerald-500/30 transition-all cursor-pointer group bg-white/[0.01]"
-                >
-                  <div className="flex items-center gap-3">
-                    <Folder className="w-4 h-4 text-emerald-500/70" />
-                    <span className="text-sm font-bold text-white truncate">{folder.name}</span>
-                  </div>
-                </Card>
-              ))}
+              {currentQuizFolderId === null && filteredQuizFolders.length > 0 && (
+                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
+                  {filteredQuizFolders.map(folder => (
+                    <Card 
+                      key={folder.id} 
+                      onClick={() => setCurrentQuizFolderId(folder.id)}
+                      className="p-3 border-white/5 hover:border-emerald-500/30 transition-all cursor-pointer group bg-white/[0.01] relative"
+                    >
+                      <div className="flex items-center justify-between pr-12">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Folder className="w-4 h-4 text-emerald-500/70 flex-shrink-0" />
+                          <span className="text-sm font-bold text-white truncate">{folder.name}</span>
+                        </div>
+                      </div>
+                      
+                      {/* Folder Actions */}
+                      <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setQuizFolderToEdit(folder);
+                            setNewQuizFolderName(folder.name);
+                            setIsQuizFolderEditModalOpen(true);
+                          }}
+                          className="p-1.5 text-white/30 hover:text-white hover:bg-white/5 rounded-lg transition-all"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setQuizFolderToDelete(folder);
+                            setIsQuizFolderDeleteModalOpen(true);
+                          }}
+                          className="p-1.5 text-white/30 hover:text-red-400 hover:bg-red-400/5 rounded-lg transition-all"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
 
               {/* Filtered Quizzes */}
-              {quizzes.filter(q => q.folderId === currentQuizFolderId).map(quiz => {
+              {filteredQuizzes.map(quiz => {
                 const isActiveTest = activeTestId === quiz.id;
                 return (
                   <Card 
@@ -1355,7 +1445,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         onClose={() => setIsQuizFolderModalOpen(false)}
         title="Create Quiz Folder"
       >
-        <div className="space-y-4">
+        <form onSubmit={(e) => { e.preventDefault(); handleCreateQuizFolder(newQuizFolderName); setIsQuizFolderModalOpen(false); setNewQuizFolderName(''); }} className="space-y-4">
           <div className="space-y-2">
             <Label>Folder Name</Label>
             <Input 
@@ -1366,13 +1456,48 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             />
           </div>
           <div className="flex justify-end gap-3 pt-4">
-            <Button variant="secondary" onClick={() => setIsQuizFolderModalOpen(false)}>Cancel</Button>
-            <Button onClick={() => { handleCreateQuizFolder(newQuizFolderName); setIsQuizFolderModalOpen(false); setNewQuizFolderName(''); }}>
+            <Button type="button" variant="secondary" onClick={() => setIsQuizFolderModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={!newQuizFolderName.trim()}>
               Create Folder
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
+
+      <Modal 
+        isOpen={isQuizFolderEditModalOpen} 
+        onClose={() => setIsQuizFolderEditModalOpen(false)}
+        title="Rename Quiz Folder"
+      >
+        <form onSubmit={(e) => { e.preventDefault(); handleRenameQuizFolder(); }} className="space-y-4">
+          <div className="space-y-2">
+            <Label>New Name</Label>
+            <Input 
+              placeholder="Enter new name..."
+              value={newQuizFolderName}
+              onChange={(e) => setNewQuizFolderName(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="secondary" onClick={() => setIsQuizFolderEditModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={!newQuizFolderName.trim()}>
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmationModal
+        isOpen={isQuizFolderDeleteModalOpen}
+        onClose={() => setIsQuizFolderDeleteModalOpen(false)}
+        onConfirm={handleDeleteQuizFolder}
+        title="Delete Quiz Folder?"
+        description={`Are you sure you want to delete "${quizFolderToDelete?.name}"? All quizzes in this folder will be moved back to Root.`}
+        confirmText="Delete Folder"
+        cancelText="Cancel"
+        type="danger"
+      />
       <Modal 
         isOpen={isQuizMoveModalOpen} 
         onClose={() => setIsQuizMoveModalOpen(false)}
