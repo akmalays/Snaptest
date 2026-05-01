@@ -135,7 +135,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                     </div>
 
                     <div className="space-y-3">
-                      <p className="text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Your Response</p>
+                      <p className="text-[14px] font-bold text-white/20 ">Your Response</p>
                       <div className={`p-5 rounded-2xl border ${
                         isMCQ && viewingResult.status === 'graded' 
                           ? (isCorrect ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-red-500/5 border-red-500/10')
@@ -208,7 +208,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
           <div className="space-y-4">
             {store.quizzes.length === 0 ? (
               <div className="py-20 text-center border border-dashed border-[var(--color-border)] rounded-xl">
-                <p className="text-xs text-[var(--color-text-dim)] uppercase tracking-widest font-bold">Archive Empty</p>
+                <p className="text-md text-[var(--color-text-dim)] font-bold">Archive Empty</p>
               </div>
             ) : (
               store.quizzes.map(quiz => {
@@ -249,7 +249,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
               [1,2,3].map(i => <div key={i} className="h-24 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />)
             ) : userAttempts.length === 0 ? (
               <div className="py-20 text-center border border-dashed border-white/10 rounded-3xl">
-                <p className="text-xs text-white/20 uppercase tracking-widest font-bold">No Records Found</p>
+                <p className="text-md text-[var(--color-text-dim)] font-bold">No Records Found</p>
               </div>
             ) : (
               userAttempts.map(attempt => (

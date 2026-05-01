@@ -37,3 +37,16 @@ CREATE POLICY "Admins can view all attempts" ON attempts
       AND role = 'admin'
     )
   );
+-- 4. Tambahkan DELETE policy untuk Admin
+-- Memungkinkan admin untuk meriset hasil ujian siswa
+DROP POLICY IF EXISTS "Admins can delete attempts" ON attempts;
+CREATE POLICY "Admins can delete attempts" ON attempts 
+  FOR DELETE 
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM profiles 
+      WHERE id = auth.uid() 
+      AND role = 'admin'
+    )
+  );

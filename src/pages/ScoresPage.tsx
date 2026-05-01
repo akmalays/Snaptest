@@ -61,6 +61,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
   const [newFolderName, setNewFolderName] = useState('');
   const [gradingScores, setGradingScores] = useState<Record<string, { score: number, note: string }>>({});
   const [manualScore, setManualScore] = useState<number | null>(null);
+  const [attemptToDelete, setAttemptToDelete] = useState<string | null>(null);
 
   // Folder Management State
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
@@ -237,6 +238,27 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
 
       toast({ type: 'success', title: 'Grading Complete', description: `Final score for ${selectedAttempt.student.full_name} has been updated to ${finalScore}%.` });
       setIsGradingModalOpen(false);
+      fetchData();
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Error', description: err.message });
+    }
+  };
+
+  const handleDeleteAttempt = async (attemptId: string) => {
+    try {
+      const { error, data } = await supabase
+        .from('attempts')
+        .delete()
+        .eq('id', attemptId)
+        .select();
+
+      if (error) throw error;
+      
+      if (!data || data.length === 0) {
+        throw new Error('Delete failed: Permission denied or record already removed. Please check your Supabase RLS policies.');
+      }
+      
+      toast({ type: 'success', title: 'Deleted', description: 'Student attempt has been removed.' });
       fetchData();
     } catch (err: any) {
       toast({ type: 'error', title: 'Error', description: err.message });
@@ -511,13 +533,23 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                                   </div>
                                 </td>
                                 <td className="px-6 py-4 text-right">
-                                  <Button 
-                                    variant="outline" 
-                                    size="sm"
-                                    onClick={() => handleStartGrading(attempt)}
-                                  >
-                                    {attempt.status === 'graded' ? 'Edit Grade' : 'Review'}
-                                  </Button>
+                                  <div className="flex justify-end gap-2">
+                                    <Button 
+                                      variant="outline" 
+                                      size="sm"
+                                      onClick={() => handleStartGrading(attempt)}
+                                    >
+                                      {attempt.status === 'graded' ? 'Edit Grade' : 'Review'}
+                                    </Button>
+                                    <Button 
+                                      variant="outline" 
+                                      size="sm"
+                                      className="text-red-400 hover:text-red-300 hover:bg-red-500/10 border-white/5"
+                                      onClick={() => setAttemptToDelete(attempt.id)}
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </Button>
+                                  </div>
                                 </td>
                               </tr>
                             ))}
@@ -544,11 +576,11 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
           <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
             <div className="flex gap-8">
               <div>
-                <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-bold mb-1">Assessment</p>
+                <p className="text-[14px] text-[var(--color-text-dim)] font-bold mb-1">Assessment</p>
                 <p className="text-sm font-bold text-white">{selectedAttempt?.quiz.title}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] font-bold mb-1">MCQ Score</p>
+                <p className="text-[14px] text-[var(--color-text-dim)] font-bold mb-1">MCQ Score</p>
                 <p className="text-sm font-mono font-bold text-white">{selectedAttempt?.score}%</p>
               </div>
             </div>
@@ -638,7 +670,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                 </div>
                 <div className="h-10 w-[1px] bg-white/10 hidden md:block" />
                 <div className="text-right">
-                  <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-1">Calculated Score</p>
+                  <p className="text-[14px] font-bold text-white/40 mb-1">Calculated Score</p>
                   <p className="text-lg font-black text-[var(--color-accent-blue)]">
                     {getCalculatedScore()}%
                   </p>
@@ -722,6 +754,21 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         description={`Are you sure you want to delete "${folderToDelete?.name}"? All assessments in this folder will be moved back to Root/Unsorted.`}
         confirmText="Delete Folder"
         cancelText="Cancel"
+        type="danger"
+      />
+
+      <ConfirmationModal 
+        isOpen={!!attemptToDelete}
+        onClose={() => setAttemptToDelete(null)}
+        onConfirm={() => {
+          if (attemptToDelete) {
+            handleDeleteAttempt(attemptToDelete);
+            setAttemptToDelete(null);
+          }
+        }}
+        title="Delete Assessment Record?"
+        description="This action cannot be undone. The student will be able to retake this evaluation after their current record is deleted."
+        confirmText="Yes, Delete Record"
         type="danger"
       />
     </div>

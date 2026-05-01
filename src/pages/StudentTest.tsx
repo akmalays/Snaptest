@@ -11,7 +11,8 @@ import {
   Play,
   Award,
   Clock,
-  Layout
+  Layout,
+  AlertCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from '../lib/supabase';
@@ -25,13 +26,36 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [timeLeft, setTimeLeft] = useState(activeTest?.durationSeconds || 0);
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
+  const [hasTaken, setHasTaken] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(true);
   const { toast } = useToast();
 
   useEffect(() => {
     if (activeTest) {
       setTimeLeft(activeTest.durationSeconds);
+      checkAttemptStatus();
     }
-  }, [activeTest]);
+  }, [activeTest, store.currentUser]);
+
+  const checkAttemptStatus = async () => {
+    if (!activeTest || !store.currentUser) return;
+    setCheckingStatus(true);
+    try {
+      const { data, error } = await supabase
+        .from('attempts')
+        .select('id')
+        .eq('quiz_id', activeTest.id)
+        .eq('student_id', store.currentUser.id)
+        .maybeSingle();
+
+      if (error) throw error;
+      setHasTaken(!!data);
+    } catch (err) {
+      console.error("Status check failed:", err);
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
 
   const handleFinishTest = useCallback(async () => {
     if (!activeTest || !store.currentUser) return;
@@ -113,6 +137,29 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const currentQuestion = activeTest.questions[currentQuestionIndex];
   const progress = ((currentQuestionIndex + 1) / activeTest.questions.length) * 100;
 
+  if (hasTaken && !testCompleted) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 animate-in fade-in zoom-in duration-500">
+        <div className="w-24 h-24 bg-amber-500/10 rounded-full flex items-center justify-center border border-amber-500/20 shadow-[0_0_50px_rgba(245,158,11,0.2)]">
+          <AlertCircle className="w-12 h-12 text-amber-500" />
+        </div>
+        <div className="max-w-md">
+          <h2 className="text-3xl font-bold text-white mb-4">Assessment Finalized</h2>
+          <p className="text-[var(--color-text-secondary)] leading-relaxed">
+            You have already submitted your responses for "{activeTest.title}". 
+            Multiple attempts are not permitted for this evaluation.
+          </p>
+          <p className="text-xs text-white/20 mt-6 italic">
+            Contact your administrator if you believe this is an error or if you need to retake the test.
+          </p>
+        </div>
+        <Button onClick={() => window.location.reload()} variant="secondary" className="px-10">
+          Return to Dashboard
+        </Button>
+      </div>
+    );
+  }
+
   if (testCompleted) {
     const mcqQuestions = activeTest.questions.filter(q => q.type === 'multiple-choice');
     const essayQuestions = activeTest.questions.filter(q => q.type === 'essay');
@@ -190,21 +237,16 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
             </p>
           </div>
 
-          {store.attempts.some(a => a.quizId === activeTest.id && a.userId === store.currentUser?.id) ? (
-            <div className="flex flex-col items-center justify-center p-8 bg-emerald-500/5 border border-emerald-500/10 rounded-2xl space-y-4 animate-in zoom-in duration-500">
-              <div className="w-16 h-16 bg-emerald-500/20 rounded-full flex items-center justify-center border border-emerald-500/30">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500" />
-              </div>
-              <div className="text-center">
-                <h3 className="text-xl font-bold text-white">Assessment Completed</h3>
-                <p className="text-sm text-[var(--color-text-secondary)] mt-1">
-                  You have already submitted your responses for this evaluation. 
-                  Check the scores section for detailed feedback.
-                </p>
-              </div>
-            </div>
+          {checkingStatus ? (
+            <Button className="w-full py-6 text-lg bg-white/5 text-white/20 border-white/10" disabled>
+              Verifying Status...
+            </Button>
+          ) : hasTaken ? (
+            <Button className="w-full py-6 text-lg bg-white/5 text-white/20 border-white/10 cursor-not-allowed" disabled>
+              Assessment Submitted
+            </Button>
           ) : (
-            <Button className="w-full py-6 text-lg" onClick={() => setTestStarted(true)}>
+            <Button className="w-full py-6 text-lg shadow-[0_0_30px_rgba(59,130,246,0.2)]" onClick={() => setTestStarted(true)}>
               Start Assessment
             </Button>
           )}
