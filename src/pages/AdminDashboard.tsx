@@ -5,18 +5,19 @@ import { Card, Badge, Button } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { 
   FileText, 
-  Activity, 
+  ChartBar, 
   Trophy,
-  Timer,
+  Hourglass,
   Calendar,
-  Zap,
-  TrendingUp,
+  Lightning,
+  TrendUp,
   ArrowRight,
-  ChevronRight,
-  CheckCircle2,
-  School,
-  Copy
-} from 'lucide-react';
+  CaretRight,
+  CheckCircle,
+  Buildings,
+  Copy,
+  UserCircle
+} from '@phosphor-icons/react';
 
 export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser } = store;
@@ -69,57 +70,23 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
 
   return (
     <div className="space-y-12 animate-in fade-in duration-1000">
-      {/* Premium Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-white/5 pb-10">
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-8 border-b border-white/5 pb-10">
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold text-white tracking-tight leading-none">System Overview</h1>
-          <p className="text-sm text-[var(--color-text-secondary)] font-medium">Real-time metrics for AI Quiz deployment and performance.</p>
+          <h1 className="text-2xl font-extrabold text-white tracking-tight leading-none">System Oversight</h1>
+          <p className="text-sm text-[var(--color-text-secondary)] font-medium">Real-time metrics for AI Precision Assessment.</p>
         </div>
-      </div>
 
-      {/* School Info Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="group relative">
-          <div className="absolute inset-0 bg-emerald-500/5 blur-2xl rounded-[2rem] opacity-0 group-hover:opacity-100 transition-opacity" />
-          <div className="relative p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] flex items-center gap-6 hover:border-emerald-500/20 transition-all">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
-              <School className="w-7 h-7 text-emerald-500" />
-            </div>
-            <div className="flex-1">
-              <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-[0.2em] mb-1">Affiliated Institution</p>
-              <h3 className="text-xl font-bold text-white">{currentUser?.schoolName || 'General Access'}</h3>
-            </div>
+        <div className="flex items-center gap-4 bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+          <div className="w-10 h-10 rounded-xl bg-[var(--color-accent-blue)]/10 flex items-center justify-center border border-[var(--color-accent-blue)]/20">
+            <Buildings className="w-5 h-5 text-[var(--color-accent-blue)]" weight="duotone" />
           </div>
-        </div>
-
-        <div className="group relative">
-          <div className="absolute inset-0 bg-blue-500/5 blur-2xl rounded-[2rem] opacity-0 group-hover:opacity-100 transition-opacity" />
-          <div className="relative p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] flex items-center gap-6 hover:border-blue-500/20 transition-all">
-            <div className="w-14 h-14 rounded-2xl bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
-              <Zap className="w-7 h-7 text-blue-500" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em] mb-1">Student Enrollment Code</p>
-              <div className="flex items-center gap-3">
-                <code className="text-sm font-mono text-white/80 bg-white/5 px-3 py-1 rounded-lg truncate">
-                  {currentUser?.schoolId || 'N/A'}
-                </code>
-                <button 
-                  onClick={() => {
-                    if (currentUser?.schoolId) {
-                      navigator.clipboard.writeText(currentUser.schoolId);
-                      toast({ type: 'success', title: 'Code Copied', description: 'Share this code with your students.' });
-                    }
-                  }}
-                  className="p-2 bg-white/5 hover:bg-white/10 rounded-lg border border-white/10 text-white/60 hover:text-white transition-all"
-                >
-                  <Copy className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+          <div className="text-right">
+            <p className="text-sm font-bold text-white leading-tight">{currentUser?.schoolName || 'Default School'}</p>
+            <p className="text-[10px] font-bold text-[var(--color-text-dim)] uppercase tracking-widest">{currentUser?.role || 'Teacher'}</p>
           </div>
         </div>
       </div>
+
 
       {/* Re-designed Stats: Larger, cleaner, non-uppercase */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -127,7 +94,7 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
           label="Total Submissions" 
           value={stats.totalSubmissions} 
           subValue="+12% from yesterday" 
-          icon={Activity} 
+          icon={TrendUp} 
           color="blue"
         />
         <ModernStatCard 
@@ -148,7 +115,7 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
           label="Time Engagement" 
           value="24m" 
           subValue="-2m avg per student" 
-          icon={Timer} 
+          icon={Hourglass} 
           color="amber"
         />
       </div>
@@ -162,7 +129,7 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
               Recent Submissions
             </h2>
             <button className="text-sm font-semibold text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1 group">
-              View Analytics <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              View Analytics <CaretRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
 
@@ -223,7 +190,7 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
             <Card className="p-6 border-white/5 bg-white/[0.01] space-y-6">
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.1)]">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+                  <CheckCircle className="w-6 h-6 text-emerald-500" />
                 </div>
                 <div>
                   <p className="text-sm font-bold text-white">Cloud Status</p>
