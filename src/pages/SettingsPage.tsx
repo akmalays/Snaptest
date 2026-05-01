@@ -9,7 +9,10 @@ import {
   ShieldCheck, 
   Save, 
   Loader2,
-  AlertCircle
+  AlertCircle,
+  School,
+  Copy,
+  Zap
 } from 'lucide-react';
 
 export function SettingsPage({ store }: { store: ReturnType<typeof useStore> }) {
@@ -151,6 +154,54 @@ export function SettingsPage({ store }: { store: ReturnType<typeof useStore> }) 
               </Button>
             </form>
           </Card>
+
+          {/* School Affiliation */}
+          <div className="pt-4">
+            <div className="flex items-center gap-2 text-white/50 mb-4">
+              <School className="w-4 h-4" />
+              <h2 className="text-lg font-bold text-white">School Affiliation</h2>
+            </div>
+            <Card className="p-8 border-white/5 bg-white/[0.02] space-y-6">
+              <div className="space-y-2">
+                <Label>Current Institution</Label>
+                <div className="relative">
+                  <School className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
+                  <Input 
+                    value={currentUser?.schoolName || 'Not Affiliated'}
+                    disabled
+                    className="pl-10 bg-white/[0.01]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>School Enrollment Code (UID)</Label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Zap className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
+                    <Input 
+                      value={currentUser?.schoolId || 'N/A'}
+                      disabled
+                      className="pl-10 font-mono text-xs bg-white/[0.01]"
+                    />
+                  </div>
+                  <Button 
+                    variant="secondary" 
+                    className="px-3"
+                    onClick={() => {
+                      if (currentUser?.schoolId) {
+                        navigator.clipboard.writeText(currentUser.schoolId);
+                        toast({ type: 'success', title: 'Code Copied' });
+                      }
+                    }}
+                  >
+                    <Copy className="w-4 h-4" />
+                  </Button>
+                </div>
+                <p className="text-[10px] text-[var(--color-text-dim)]">Share this code with students so they can join your school library.</p>
+              </div>
+            </Card>
+          </div>
         </div>
 
         {/* Security Settings */}

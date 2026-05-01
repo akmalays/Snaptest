@@ -15,7 +15,12 @@ export function useStore() {
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('full_name, role')
+        .select(`
+          full_name, 
+          role,
+          school_id,
+          schools (name)
+        `)
         .eq('id', id)
         .single();
 
@@ -24,11 +29,13 @@ export function useStore() {
       setCurrentUser({
         id,
         name: data.full_name || email.split('@')[0],
-        role: data.role as Role
+        email,
+        role: data.role as Role,
+        schoolId: data.school_id,
+        schoolName: Array.isArray(data.schools) ? data.schools[0]?.name : (data.schools as any)?.name
       });
     } catch (err) {
       console.error('Error fetching profile:', err);
-      // Fallback if profile not created yet
       setCurrentUser({ id, name: email.split('@')[0], role: 'student' });
     }
   };

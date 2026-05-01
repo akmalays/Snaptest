@@ -3,7 +3,10 @@ export type Role = 'admin' | 'student';
 export interface User {
   id: string;
   name: string;
+  email?: string;
   role: Role;
+  schoolId?: string;
+  schoolName?: string;
 }
 
 export interface Question {

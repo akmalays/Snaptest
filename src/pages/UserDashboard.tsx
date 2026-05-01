@@ -40,11 +40,12 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
         .eq('student_id', currentUser.id)
         .order('completed_at', { ascending: false });
 
-      // Fetch all active quizzes
+      // Fetch active quizzes for the student's school
       const { data: quizzesData } = await supabase
         .from('quizzes')
         .select('*, questions(*)')
         .eq('is_active', true)
+        .eq('school_id', currentUser.schoolId)
         .order('created_at', { ascending: false });
 
       setRealAttempts((attemptsData || []).map(a => ({

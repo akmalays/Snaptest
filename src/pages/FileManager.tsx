@@ -650,7 +650,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
           file_url: publicUrl,
           file_type: file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'doc',
           file_size: file.size,
-          author_id: currentUser?.id
+          author_id: currentUser?.id,
+          school_id: currentUser?.schoolId
         });
 
       if (error) throw error;
@@ -704,8 +705,9 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
   const handleImageUpload = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
-      if (file.size > 1024 * 1024) {
-        toast({ type: 'error', title: 'File Too Large', description: 'Maximum image size is 1MB.' });
+      // Limit to 500KB for DB efficiency
+      if (file.size > 500 * 1024) {
+        toast({ type: 'error', title: 'File Too Large', description: 'Maximum image size is 500KB. Please compress your image.' });
         reject(new Error('File too large'));
         return;
       }
@@ -1175,6 +1177,20 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                     )}
                   </div>
                 </div>
+
+                {isRefining && (
+                  <div className="bg-[var(--color-accent-blue)]/5 border border-[var(--color-accent-blue)]/20 p-4 rounded-xl flex items-start gap-4">
+                    <div className="p-2 bg-[var(--color-accent-blue)]/20 rounded-lg text-[var(--color-accent-blue)]">
+                      <Sparkles className="w-3 h-3" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-white">Image Optimization</p>
+                      <p className="text-[10px] text-[var(--color-text-dim)] leading-relaxed">
+                        Max size 500KB per image. Use compressed JPG/PNG for the best student experience.
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar pb-10">
                   {(results.length > 0 ? results : selectedQuiz?.questions || []).map((q, idx) => (

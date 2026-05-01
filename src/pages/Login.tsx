@@ -15,6 +15,9 @@ export function Login({ onLogin }: LoginProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
+  const [role, setRole] = useState<'admin' | 'student'>('admin');
+  const [schoolName, setSchoolName] = useState('');
+  const [schoolCode, setSchoolCode] = useState('');
   const { toast } = useToast();
 
   const handleAuth = async (e: React.FormEvent) => {
@@ -27,7 +30,12 @@ export function Login({ onLogin }: LoginProps) {
           email,
           password,
           options: {
-            data: { full_name: fullName }
+            data: { 
+              full_name: fullName,
+              role: role,
+              school_name: role === 'admin' ? schoolName : null,
+              school_id: role === 'student' ? schoolCode : null
+            }
           }
         });
         if (error) throw error;
@@ -131,6 +139,70 @@ export function Login({ onLogin }: LoginProps) {
                 </div>
               </div>
             </div>
+
+            {isSignUp && (
+              <div className="space-y-4 pt-2">
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-white/60 ml-1">I am a...</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setRole('admin')}
+                      className={`py-2.5 rounded-xl border text-sm font-bold transition-all ${
+                        role === 'admin' 
+                          ? 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)] text-white' 
+                          : 'bg-white/5 border-white/10 text-[var(--color-text-dim)] hover:bg-white/10'
+                      }`}
+                    >
+                      Teacher / Admin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRole('student')}
+                      className={`py-2.5 rounded-xl border text-sm font-bold transition-all ${
+                        role === 'student' 
+                          ? 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)] text-white' 
+                          : 'bg-white/5 border-white/10 text-[var(--color-text-dim)] hover:bg-white/10'
+                      }`}
+                    >
+                      Student
+                    </button>
+                  </div>
+                </div>
+
+                {role === 'admin' ? (
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-white/60 ml-1">School Name</label>
+                    <div className="relative">
+                      <Zap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
+                      <input 
+                        type="text" 
+                        required
+                        value={schoolName}
+                        onChange={(e) => setSchoolName(e.target.value)}
+                        placeholder="SMK Negeri 1 Jakarta" 
+                        className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-white/60 ml-1">School Code</label>
+                    <div className="relative">
+                      <Zap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
+                      <input 
+                        type="text" 
+                        required
+                        value={schoolCode}
+                        onChange={(e) => setSchoolCode(e.target.value)}
+                        placeholder="Enter your school code" 
+                        className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <Button 
               type="submit" 

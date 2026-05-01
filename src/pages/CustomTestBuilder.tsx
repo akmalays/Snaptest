@@ -44,8 +44,9 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
 
   const handleImageUpload = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
-      if (file.size > 1024 * 1024) {
-        toast({ type: 'error', title: 'File Too Large', description: 'Maximum image size is 1MB.' });
+      // Limit to 500KB for DB efficiency
+      if (file.size > 500 * 1024) {
+        toast({ type: 'error', title: 'File Too Large', description: 'Maximum image size is 500KB. Please compress your image.' });
         reject(new Error('File too large'));
         return;
       }
@@ -158,6 +159,19 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         </Button>
       </div>
 
+      <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl flex items-start gap-4">
+        <div className="p-2 bg-amber-500/20 rounded-lg">
+          <Settings2 className="w-4 h-4 text-amber-500" />
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm font-bold text-white">Efficiency Tip</p>
+          <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+            To ensure fast loading for students, please use compressed images (max 500KB per image). 
+            You can use tools like <span className="text-amber-400 font-bold">TinyJPG</span> or <span className="text-amber-400 font-bold">Squoosh.app</span> before uploading.
+          </p>
+        </div>
+      </div>
+
       <Card className="p-6 border-white/5 bg-white/[0.01] space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
@@ -224,7 +238,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
                 <div className="space-y-3">
                   <Label className="flex items-center gap-2">
                     <ImageIcon className="w-3.5 h-3.5" />
-                    Question Image (Max 1MB)
+                    Question Image (Recommended: Max 500KB)
                   </Label>
                   <div className="flex items-center gap-4">
                     <div className="flex-1">

@@ -13,7 +13,9 @@ import {
   TrendingUp,
   ArrowRight,
   ChevronRight,
-  CheckCircle2
+  CheckCircle2,
+  School,
+  Copy
 } from 'lucide-react';
 
 export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }) {
@@ -46,14 +48,14 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
         setStats({
           totalSubmissions: total,
           avgScore: Math.round(avg),
-          activeStudents: 12,
+          activeStudents: new Set(attempts.map((a: any) => a.student_id)).size,
           totalDocs: docsCount || 0
         });
       }
 
       const { data: activity } = await supabase
         .from('attempts')
-        .select('id, score, completed_at, status, student:profiles(full_name), quiz:quizzes(title)')
+        .select('*, student:profiles(full_name), quiz:quizzes(title)')
         .order('completed_at', { ascending: false })
         .limit(5);
 
@@ -73,18 +75,47 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
           <h1 className="text-2xl font-extrabold text-white tracking-tight leading-none">System Overview</h1>
           <p className="text-sm text-[var(--color-text-secondary)] font-medium">Real-time metrics for AI Quiz deployment and performance.</p>
         </div>
-        
-        <div className="flex items-center gap-4">
-          <div className="relative group">
-            <div className="absolute inset-0 bg-blue-500/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity rounded-full" />
-            <div className="relative flex items-center gap-3 px-5 py-2.5 bg-white/5 border border-white/10 rounded-2xl hover:border-white/20 transition-all cursor-pointer">
-              <Calendar className="w-4 h-4 text-blue-400" />
-              <input 
-                type="date" 
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="bg-transparent text-sm font-semibold text-white outline-none [color-scheme:dark]"
-              />
+      </div>
+
+      {/* School Info Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="group relative">
+          <div className="absolute inset-0 bg-emerald-500/5 blur-2xl rounded-[2rem] opacity-0 group-hover:opacity-100 transition-opacity" />
+          <div className="relative p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] flex items-center gap-6 hover:border-emerald-500/20 transition-all">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
+              <School className="w-7 h-7 text-emerald-500" />
+            </div>
+            <div className="flex-1">
+              <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-[0.2em] mb-1">Affiliated Institution</p>
+              <h3 className="text-xl font-bold text-white">{currentUser?.schoolName || 'General Access'}</h3>
+            </div>
+          </div>
+        </div>
+
+        <div className="group relative">
+          <div className="absolute inset-0 bg-blue-500/5 blur-2xl rounded-[2rem] opacity-0 group-hover:opacity-100 transition-opacity" />
+          <div className="relative p-6 bg-white/[0.02] border border-white/5 rounded-[2rem] flex items-center gap-6 hover:border-blue-500/20 transition-all">
+            <div className="w-14 h-14 rounded-2xl bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
+              <Zap className="w-7 h-7 text-blue-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em] mb-1">Student Enrollment Code</p>
+              <div className="flex items-center gap-3">
+                <code className="text-sm font-mono text-white/80 bg-white/5 px-3 py-1 rounded-lg truncate">
+                  {currentUser?.schoolId || 'N/A'}
+                </code>
+                <button 
+                  onClick={() => {
+                    if (currentUser?.schoolId) {
+                      navigator.clipboard.writeText(currentUser.schoolId);
+                      toast({ type: 'success', title: 'Code Copied', description: 'Share this code with your students.' });
+                    }
+                  }}
+                  className="p-2 bg-white/5 hover:bg-white/10 rounded-lg border border-white/10 text-white/60 hover:text-white transition-all"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

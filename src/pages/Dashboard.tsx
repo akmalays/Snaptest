@@ -99,7 +99,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-white truncate">{currentUser.name}</p>
-              <p className="text-[10px] text-[var(--color-text-dim)] truncate">admin@eduai.com</p>
+              <p className="text-[10px] text-[var(--color-text-dim)] truncate">{currentUser.email || 'No email set'}</p>
             </div>
             <div className="relative group/tooltip">
               <button 
