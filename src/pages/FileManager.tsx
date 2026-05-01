@@ -26,7 +26,8 @@ import {
   ClipboardCheck,
   ListTodo,
   Play,
-  FolderInput
+  FolderInput,
+  Image as ImageIcon
 } from 'lucide-react';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { motion, AnimatePresence } from 'motion/react';
@@ -38,8 +39,12 @@ import { FileItem } from '../components/ui/FileManager/FileItem';
 interface GeneratedQuestion {
   id: string;
   text: string;
+  type?: 'multiple-choice' | 'essay';
   options: string[];
   correctAnswerIndex: number;
+  correctAnswerText?: string;
+  imageUrl?: string;
+  optionImages?: string[];
 }
 
 interface QuizType {
@@ -112,7 +117,9 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             text: quest.text,
             options: quest.options,
             correctAnswerIndex: quest.correct_answer_index,
-            correctAnswerText: quest.correct_answer_text
+            correctAnswerText: quest.correct_answer_text,
+            imageUrl: quest.image_url,
+            optionImages: quest.option_images
           })),
           durationSeconds: q.duration_seconds || 1200,
           rules: q.rules || '',
@@ -695,6 +702,28 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     setIsRefining(true);
   };
 
+  const handleImageUpload = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (file.size > 1024 * 1024) {
+        toast({ type: 'error', title: 'File Too Large', description: 'Maximum image size is 1MB.' });
+        reject(new Error('File too large'));
+        return;
+      }
+      
+      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+      if (!allowedTypes.includes(file.type)) {
+        toast({ type: 'error', title: 'Invalid Type', description: 'Please use JPG, JPEG or PNG.' });
+        reject(new Error('Invalid file type'));
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = error => reject(error);
+    });
+  };
+
   const handleSaveQuiz = async () => {
     if (!currentUser || results.length === 0) return;
     setIsSaving(true);
@@ -733,7 +762,10 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         quiz_id: targetQuizId,
         text: q.text,
         options: q.options,
-        correct_answer_index: q.correctAnswerIndex
+        correct_answer_index: q.correctAnswerIndex,
+        correct_answer_text: q.correctAnswerText,
+        image_url: q.imageUrl,
+        option_images: q.optionImages
       }));
 
       const { error: qError } = await supabase
@@ -1174,7 +1206,54 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                               className="w-full bg-white/5 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-emerald-500/50 min-h-[80px]"
                             />
                           ) : (
-                            <p className="text-sm font-bold text-white leading-relaxed">{q.text}</p>
+                            <div className="space-y-4">
+                              <p className="text-sm font-bold text-white leading-relaxed">{q.text}</p>
+                              {q.imageUrl && (
+                                <div className="w-full max-h-48 rounded-xl overflow-hidden border border-white/10 bg-white/5">
+                                  <img src={q.imageUrl} alt="Question visual" className="w-full h-full object-contain" />
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {isRefining && (
+                            <div className="space-y-2">
+                              <Label className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-[var(--color-text-dim)]">
+                                <ImageIcon className="w-3 h-3" />
+                                Question Image
+                              </Label>
+                              <div className="flex gap-2">
+                                <Input 
+                                  placeholder="Image URL..."
+                                  value={q.imageUrl || ''}
+                                  onChange={(e) => {
+                                    const newResults = [...results];
+                                    newResults[idx].imageUrl = e.target.value;
+                                    setResults(newResults);
+                                  }}
+                                  className="h-8 text-[10px] bg-white/5"
+                                />
+                                <label className="flex-shrink-0 cursor-pointer h-8 px-3 bg-white/5 hover:bg-white/10 rounded-lg border border-white/10 text-[9px] font-bold text-white flex items-center transition-all">
+                                  Upload
+                                  <input 
+                                    type="file" 
+                                    className="hidden" 
+                                    accept="image/png, image/jpeg, image/jpg"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) {
+                                        try {
+                                          const base64 = await handleImageUpload(file);
+                                          const newResults = [...results];
+                                          newResults[idx].imageUrl = base64;
+                                          setResults(newResults);
+                                        } catch (err) {}
+                                      }
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                            </div>
                           )}
                           
                           {q.type === 'essay' ? (
@@ -1208,44 +1287,86 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                                   }`}
                                 >
                                   {isRefining ? (
-                                    <div className="flex items-center gap-2">
-                                      <input 
-                                        type="radio" 
-                                        name={`correct-${q.id}`}
-                                        checked={optIdx === q.correctAnswerIndex}
-                                        onChange={() => {
-                                          const newResults = [...results];
-                                          newResults[idx].correctAnswerIndex = optIdx;
-                                          setResults(newResults);
-                                        }}
-                                        className="w-3 h-3 accent-emerald-500"
-                                      />
-                                      <input 
-                                        value={opt}
-                                        onChange={(e) => {
-                                          const newResults = [...results];
-                                          newResults[idx].options[optIdx] = e.target.value;
-                                          setResults(newResults);
-                                        }}
-                                        className="bg-transparent border-none outline-none text-white w-full"
-                                      />
-                                      <button 
-                                        onClick={() => {
-                                          const newResults = [...results];
-                                          newResults[idx].options.splice(optIdx, 1);
-                                          if (newResults[idx].correctAnswerIndex === optIdx) newResults[idx].correctAnswerIndex = 0;
-                                          else if (newResults[idx].correctAnswerIndex > optIdx) newResults[idx].correctAnswerIndex--;
-                                          setResults(newResults);
-                                        }}
-                                        className="opacity-0 group-hover/option:opacity-100 p-1 hover:text-red-500"
-                                      >
-                                        <X className="w-3 h-3" />
-                                      </button>
+                                    <div className="space-y-2">
+                                      <div className="flex items-center gap-2">
+                                        <input 
+                                          type="radio" 
+                                          name={`correct-${q.id}`}
+                                          checked={optIdx === q.correctAnswerIndex}
+                                          onChange={() => {
+                                            const newResults = [...results];
+                                            newResults[idx].correctAnswerIndex = optIdx;
+                                            setResults(newResults);
+                                          }}
+                                          className="w-3 h-3 accent-emerald-500"
+                                        />
+                                        <input 
+                                          value={opt}
+                                          onChange={(e) => {
+                                            const newResults = [...results];
+                                            newResults[idx].options[optIdx] = e.target.value;
+                                            setResults(newResults);
+                                          }}
+                                          className="bg-transparent border-none outline-none text-white w-full"
+                                        />
+                                        <button 
+                                          onClick={() => {
+                                            const newResults = [...results];
+                                            newResults[idx].options.splice(optIdx, 1);
+                                            if (newResults[idx].correctAnswerIndex === optIdx) newResults[idx].correctAnswerIndex = 0;
+                                            else if (newResults[idx].correctAnswerIndex > optIdx) newResults[idx].correctAnswerIndex--;
+                                            setResults(newResults);
+                                          }}
+                                          className="opacity-0 group-hover/option:opacity-100 p-1 hover:text-red-500"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                      <div className="flex gap-1.5">
+                                        <Input 
+                                          placeholder="Option Image URL..."
+                                          value={q.optionImages?.[optIdx] || ''}
+                                          onChange={(e) => {
+                                            const newResults = [...results];
+                                            if (!newResults[idx].optionImages) newResults[idx].optionImages = new Array(q.options.length).fill('');
+                                            newResults[idx].optionImages![optIdx] = e.target.value;
+                                            setResults(newResults);
+                                          }}
+                                          className="h-6 text-[9px] bg-white/5 border-white/5"
+                                        />
+                                        <label className="flex-shrink-0 cursor-pointer h-6 px-2 bg-white/5 hover:bg-white/10 rounded-md border border-white/10 text-[8px] font-bold text-white flex items-center transition-all">
+                                          Img
+                                          <input 
+                                            type="file" 
+                                            className="hidden" 
+                                            accept="image/png, image/jpeg, image/jpg"
+                                            onChange={async (e) => {
+                                              const file = e.target.files?.[0];
+                                              if (file) {
+                                                try {
+                                                  const base64 = await handleImageUpload(file);
+                                                  const newResults = [...results];
+                                                  if (!newResults[idx].optionImages) newResults[idx].optionImages = new Array(q.options.length).fill('');
+                                                  newResults[idx].optionImages![optIdx] = base64;
+                                                  setResults(newResults);
+                                                } catch (err) {}
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                      </div>
                                     </div>
                                   ) : (
-                                    <div className="flex items-center justify-between">
-                                      <span>{opt}</span>
-                                      {optIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
+                                    <div className="flex flex-col gap-2">
+                                      <div className="flex items-center justify-between">
+                                        <span>{opt}</span>
+                                        {optIdx === q.correctAnswerIndex && <CheckCircle2 className="w-3 h-3" />}
+                                      </div>
+                                      {q.optionImages?.[optIdx] && (
+                                        <div className="w-full h-20 rounded-lg overflow-hidden border border-white/10">
+                                          <img src={q.optionImages[optIdx]} alt={`Option ${optIdx}`} className="w-full h-full object-cover" />
+                                        </div>
+                                      )}
                                     </div>
                                   )}
                                 </div>

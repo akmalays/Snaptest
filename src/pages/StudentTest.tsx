@@ -317,9 +317,20 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
 
           {/* Question Text */}
           <div className="space-y-10">
-            <h1 className="text-3xl font-bold text-white leading-tight">
-              {currentQuestion.text}
-            </h1>
+            <div className="space-y-6">
+              <h1 className="text-3xl font-bold text-white leading-tight">
+                {currentQuestion.text}
+              </h1>
+              {currentQuestion.imageUrl && (
+                <div className="w-full max-h-[400px] rounded-3xl overflow-hidden border border-white/10 bg-white/5 animate-in fade-in zoom-in duration-700">
+                  <img 
+                    src={currentQuestion.imageUrl} 
+                    alt="Question visual aid" 
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              )}
+            </div>
 
             {/* Options or Essay Input */}
             {currentQuestion.type === 'multiple-choice' ? (
@@ -337,17 +348,24 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
                           : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/10'
                       }`}
                     >
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold border transition-colors ${
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold border flex-shrink-0 transition-colors ${
                         isSelected 
                           ? 'bg-[var(--color-accent-blue)] text-white border-transparent' 
                           : 'bg-white/5 text-[var(--color-text-dim)] border-white/5 group-hover:border-white/20'
                       }`}>
                         {letter}
                       </div>
-                      <span className={`flex-1 text-lg font-medium transition-colors ${isSelected ? 'text-white' : 'text-[var(--color-text-secondary)] group-hover:text-white'}`}>
-                        {option}
-                      </span>
-                      {isSelected && <CheckCircle2 className="w-6 h-6 text-[var(--color-accent-blue)]" />}
+                      <div className="flex-1 space-y-2">
+                        <span className={`block text-lg font-medium transition-colors ${isSelected ? 'text-white' : 'text-[var(--color-text-secondary)] group-hover:text-white'}`}>
+                          {option}
+                        </span>
+                        {currentQuestion.optionImages?.[idx] && (
+                          <div className="w-full h-32 rounded-xl overflow-hidden border border-white/10">
+                            <img src={currentQuestion.optionImages[idx]} alt={`Option ${letter}`} className="w-full h-full object-cover" />
+                          </div>
+                        )}
+                      </div>
+                      {isSelected && <CheckCircle2 className="w-6 h-6 text-[var(--color-accent-blue)] flex-shrink-0" />}
                     </button>
                   );
                 })}

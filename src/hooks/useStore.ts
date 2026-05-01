@@ -125,7 +125,9 @@ export function useStore() {
             text: q.text,
             options: q.options,
             correctAnswerIndex: q.correct_answer_index,
-            correctAnswerText: q.correct_answer_text
+            correctAnswerText: q.correct_answer_text,
+            imageUrl: q.image_url,
+            optionImages: q.option_images
           }))
         });
       } else {

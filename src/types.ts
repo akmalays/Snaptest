@@ -13,6 +13,8 @@ export interface Question {
   options?: string[]; // Optional for essay
   correctAnswerIndex?: number; // Optional for essay
   correctAnswerText?: string; // For essay answer key
+  imageUrl?: string;
+  optionImages?: string[];
 }
 
 export interface Quiz {

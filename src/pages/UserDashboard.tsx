@@ -123,13 +123,20 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                 <div className="flex gap-6">
                   <span className="text-sm font-mono text-white/10 mt-1">{String(idx + 1).padStart(2, '0')}</span>
                   <div className="flex-1 space-y-6">
-                    <div className="flex justify-between items-start gap-4">
-                      <p className="text-lg font-bold text-white leading-relaxed">{q.text}</p>
-                      {isMCQ && viewingResult.status === 'graded' && (
-                        <div className={`flex-shrink-0 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${
-                          isCorrect ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border-red-500/20 text-red-400'
-                        }`}>
-                          {isCorrect ? 'Correct' : 'Wrong'}
+                    <div className="flex flex-col gap-4">
+                      <div className="flex justify-between items-start gap-4">
+                        <p className="text-lg font-bold text-white leading-relaxed">{q.text}</p>
+                        {isMCQ && viewingResult.status === 'graded' && (
+                          <div className={`flex-shrink-0 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${
+                            isCorrect ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border-red-500/20 text-red-400'
+                          }`}>
+                            {isCorrect ? 'Correct' : 'Wrong'}
+                          </div>
+                        )}
+                      </div>
+                      {q.imageUrl && (
+                        <div className="w-full max-h-64 rounded-2xl overflow-hidden border border-white/10 bg-white/5">
+                          <img src={q.imageUrl} alt="Question" className="w-full h-full object-contain" />
                         </div>
                       )}
                     </div>
@@ -144,6 +151,11 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                         <p className={`${hasResponse ? 'text-white' : 'text-white/20 italic'}`}>
                           {hasResponse ? displayAnswer : 'No response provided.'}
                         </p>
+                        {isMCQ && hasResponse && q.optionImages?.[studentAnswer] && (
+                          <div className="mt-3 w-48 h-32 rounded-lg overflow-hidden border border-white/5">
+                            <img src={q.optionImages[studentAnswer]} alt="Your selected option" className="w-full h-full object-cover" />
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -158,6 +170,11 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                             <p className="text-sm text-white/80 font-medium leading-relaxed">
                               {q.options?.[q.correct_answer_index] || 'N/A'}
                             </p>
+                            {q.optionImages?.[q.correct_answer_index] && (
+                              <div className="mt-3 w-48 h-32 rounded-lg overflow-hidden border border-emerald-500/20">
+                                <img src={q.optionImages[q.correct_answer_index]} alt="Correct option" className="w-full h-full object-cover" />
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
