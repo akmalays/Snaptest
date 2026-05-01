@@ -823,7 +823,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <h1 className="text-2xl font-bold text-white mb-1">File Manager</h1>
-          <p className="text-[var(--color-text-secondary)] text-sm">Upload documents to generate AI-powered evaluations.</p>
+          <p className="text-[var(--color-text-secondary)] text-sm">Upload documents to generate evaluations.</p>
         </div>
         <Button onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
           {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}

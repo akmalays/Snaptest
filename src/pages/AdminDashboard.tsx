@@ -1,64 +1,146 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { Card, Badge, Button } from '../components/ui';
 import { supabase } from '../lib/supabase';
-import { 
-  FileText, 
-  ChartBar, 
+import {
+  FileText,
+  ChartBar,
   Trophy,
   Hourglass,
-  Calendar,
   Lightning,
   TrendUp,
-  ArrowRight,
+  TrendDown,
+  MonitorPlay,
   CaretRight,
   CheckCircle,
   Buildings,
-  Copy,
-  UserCircle
+  Users,
+  FolderOpen,
+  PencilSimple,
+  ArrowRight,
+  CircleNotch,
+  UserCircle,
+  Timer,
+  WarningCircle,
+  XCircle
 } from '@phosphor-icons/react';
 
-export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }) {
-  const { currentUser } = store;
+// ─── Types ────────────────────────────────────────────────
+interface StudentPerf {
+  id: string;
+  full_name: string;
+  avgScore: number;
+  submissions: number;
+}
+
+interface DashboardStats {
+  totalSubmissions: number;
+  avgScore: number;
+  activeStudents: number;
+  totalDocs: number;
+  todaySubmissions: number;
+  studentsNeverSubmitted: number;
+}
+
+// ─── Component ─────────────────────────────────────────────
+export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof useStore>, onNavigate?: (tab: string) => void }) {
+  const { currentUser, activeTest, setActiveTest, quizzes } = store;
   const { toast } = useToast();
-  
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [stats, setStats] = useState({
+
+  const [stats, setStats] = useState<DashboardStats>({
     totalSubmissions: 0,
     avgScore: 0,
     activeStudents: 0,
-    totalDocs: 0
+    totalDocs: 0,
+    todaySubmissions: 0,
+    studentsNeverSubmitted: 0,
   });
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
+  const [topPerformers, setTopPerformers] = useState<StudentPerf[]>([]);
+  const [bottomPerformers, setBottomPerformers] = useState<StudentPerf[]>([]);
+  const [neverSubmitted, setNeverSubmitted] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeStudentCount, setActiveStudentCount] = useState(0);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [selectedDate]);
-
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
+    if (!currentUser?.schoolId) return;
     setLoading(true);
     try {
-      const { data: attempts } = await supabase.from('attempts').select('score, completed_at');
-      const { count: docsCount } = await supabase.from('quizzes').select('*', { count: 'exact', head: true });
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
 
-      if (attempts) {
-        const total = attempts.length;
-        const avg = total > 0 ? attempts.reduce((acc, curr) => acc + curr.score, 0) / total : 0;
-        setStats({
-          totalSubmissions: total,
-          avgScore: Math.round(avg),
-          activeStudents: new Set(attempts.map((a: any) => a.student_id)).size,
-          totalDocs: docsCount || 0
-        });
-      }
+      // Fetch all attempts for this school (RLS handles isolation)
+      const { data: attempts } = await supabase
+        .from('attempts')
+        .select('score, completed_at, student_id, student:profiles(full_name)');
 
+      // Fetch all students in this school
+      const { data: students } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .eq('role', 'student');
+
+      // Fetch quiz count
+      const { count: docsCount } = await supabase
+        .from('quizzes')
+        .select('*', { count: 'exact', head: true });
+
+      // Fetch recent activity (last 6)
       const { data: activity } = await supabase
         .from('attempts')
         .select('*, student:profiles(full_name), quiz:quizzes(title)')
         .order('completed_at', { ascending: false })
-        .limit(5);
+        .limit(6);
+
+      if (attempts && students) {
+        const total = attempts.length;
+        const avg = total > 0
+          ? Math.round(attempts.reduce((acc, curr) => acc + curr.score, 0) / total)
+          : 0;
+        const todayCount = attempts.filter(a =>
+          new Date(a.completed_at) >= todayStart
+        ).length;
+
+        // Who has submitted
+        const submittedIds = new Set(attempts.map(a => a.student_id));
+        const notSubmitted = students.filter(s => !submittedIds.has(s.id));
+
+        // Performers: group attempts by student
+        const byStudent: Record<string, { full_name: string; scores: number[] }> = {};
+        attempts.forEach((a: any) => {
+          if (!a.student_id) return;
+          if (!byStudent[a.student_id]) {
+            byStudent[a.student_id] = {
+              full_name: a.student?.full_name || 'Unknown',
+              scores: [],
+            };
+          }
+          byStudent[a.student_id].scores.push(a.score);
+        });
+
+        const performers: StudentPerf[] = Object.entries(byStudent).map(([id, s]) => ({
+          id,
+          full_name: s.full_name,
+          avgScore: Math.round(s.scores.reduce((a, b) => a + b, 0) / s.scores.length),
+          submissions: s.scores.length,
+        }));
+
+        performers.sort((a, b) => b.avgScore - a.avgScore);
+
+        setStats({
+          totalSubmissions: total,
+          avgScore: avg,
+          activeStudents: submittedIds.size,
+          totalDocs: docsCount || 0,
+          todaySubmissions: todayCount,
+          studentsNeverSubmitted: notSubmitted.length,
+        });
+        setTopPerformers(performers.slice(0, 3));
+        setBottomPerformers([...performers].reverse().slice(0, 3));
+        setNeverSubmitted(notSubmitted.slice(0, 5));
+        setActiveStudentCount(students.length);
+      }
 
       setRecentActivity(activity || []);
     } catch (err: any) {
@@ -66,16 +148,27 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
     } finally {
       setLoading(false);
     }
+  }, [currentUser?.schoolId]);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  const handleDeactivateTest = async () => {
+    await setActiveTest(null);
   };
 
   return (
-    <div className="space-y-12 animate-in fade-in duration-1000">
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-8 border-b border-white/5 pb-10">
+    <div className="space-y-10 animate-in fade-in duration-700">
+
+      {/* ── Header ── */}
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 border-b border-white/5 pb-8">
         <div className="space-y-1">
           <h1 className="text-2xl font-extrabold text-white tracking-tight leading-none">System Oversight</h1>
-          <p className="text-sm text-[var(--color-text-secondary)] font-medium">Real-time metrics for AI Precision Assessment.</p>
+          <p className="text-sm text-[var(--color-text-secondary)] font-medium">
+            Real-time metrics for Student Assessment.
+          </p>
         </div>
-
         <div className="flex items-center gap-4 bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
           <div className="w-10 h-10 rounded-xl bg-[var(--color-accent-blue)]/10 flex items-center justify-center border border-[var(--color-accent-blue)]/20">
             <Buildings className="w-5 h-5 text-[var(--color-accent-blue)]" weight="duotone" />
@@ -87,127 +180,253 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
         </div>
       </div>
 
-
-      {/* Re-designed Stats: Larger, cleaner, non-uppercase */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-        <ModernStatCard 
-          label="Total Submissions" 
-          value={stats.totalSubmissions} 
-          subValue="+12% from yesterday" 
-          icon={TrendUp} 
-          color="blue"
-        />
-        <ModernStatCard 
-          label="Average Success" 
-          value={`${stats.avgScore}%`} 
-          subValue="+5.2% vs last week" 
-          icon={Trophy} 
-          color="emerald"
-        />
-        <ModernStatCard 
-          label="Documents Sync" 
-          value={stats.totalDocs} 
-          subValue="Real-time synchronized" 
-          icon={FileText} 
-          color="indigo"
-        />
-        <ModernStatCard 
-          label="Time Engagement" 
-          value="24m" 
-          subValue="-2m avg per student" 
-          icon={Hourglass} 
-          color="amber"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-        {/* Activity Feed: More editorial/premium layout */}
-        <div className="lg:col-span-8 space-y-8">
-          <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-bold text-white flex items-center gap-4">
-              <div className="w-2 h-8 bg-blue-500 rounded-full" />
-              Recent Submissions
-            </h2>
-            <button className="text-sm font-semibold text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1 group">
-              View Analytics <CaretRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            {recentActivity.map((item) => (
-              <Card key={item.id} className="p-5 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-all group border-l-0">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-5">
-                    <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/10 group-hover:scale-110 transition-transform">
-                      <UserIcon className="w-6 h-6 text-white/40" />
-                    </div>
-                    <div>
-                      <p className="text-base font-bold text-white mb-0.5">{item.student?.full_name}</p>
-                      <p className="text-sm text-[var(--color-text-secondary)] font-medium">{item.quiz?.title}</p>
-                    </div>
-                  </div>
-                  <div className="text-right flex items-center gap-8">
-                    <div className="hidden md:block">
-                      <p className="text-[10px] text-[var(--color-text-dim)] font-bold mb-1">SUBMITTED</p>
-                      <p className="text-xs font-semibold text-white/60">
-                        {new Date(item.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                    <div className={`px-4 py-2 rounded-xl border ${item.score >= 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-white/5 border-white/10 text-white'}`}>
-                      <p className="text-xl font-black font-heading tracking-tighter">{item.score}%</p>
-                    </div>
-                  </div>
+      {/* ── Active Test Status Banner ── */}
+      {activeTest ? (
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6">
+          <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/10 via-transparent to-transparent" />
+          <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center animate-pulse">
+                <CheckCircle className="w-6 h-6 text-emerald-400" weight="duotone" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-emerald-400 uppercase tracking-[0.2em] mb-0.5">Test in Progress</p>
+                <h3 className="text-lg font-bold text-white">{activeTest.title}</h3>
+                <div className="flex items-center gap-4 mt-1">
+                  <span className="text-xs text-emerald-400/80 flex items-center gap-1.5 font-semibold">
+                    <Timer className="w-3.5 h-3.5" weight="duotone" /> {activeTest.durationSeconds / 60} minutes
+                  </span>
+                  <span className="text-xs text-white/40 flex items-center gap-1.5 font-semibold">
+                    <Users className="w-3.5 h-3.5" weight="duotone" /> {activeStudentCount} students registered
+                  </span>
                 </div>
-              </Card>
-            ))}
+              </div>
+            </div>
+            <Button variant="secondary" onClick={handleDeactivateTest} className="border-red-500/30 text-red-400 hover:bg-red-500/10 shrink-0">
+              <XCircle className="w-4 h-4 mr-2" weight="duotone" />
+              Deactivate Test
+            </Button>
           </div>
         </div>
-
-        {/* Sidebar Insights: Cleaner hierarchy */}
-        <div className="lg:col-span-4 space-y-10">
-          <div className="space-y-6">
-            <h2 className="text-2xl font-bold text-white">System Insights</h2>
-            <Card className="p-8 border-white/5 bg-gradient-to-br from-blue-500/20 via-transparent to-transparent space-y-6 overflow-hidden relative">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-3xl rounded-full -mr-16 -mt-16" />
+      ) : (
+        <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-white/[0.02] p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+                <MonitorPlay className="w-6 h-6 text-white/30" weight="duotone" />
+              </div>
               <div>
-                <p className="text-xs font-bold text-blue-400 mb-2">Most Challenging</p>
-                <h3 className="text-xl font-bold text-white leading-tight">Advanced Calculus Midterm 2024</h3>
+                <p className="text-md font-black text-white">Test Status</p>
+                <p className="text-md text-white/50">No active tests at the moment</p>
               </div>
-              <div className="space-y-4">
-                <div className="flex justify-between text-sm font-medium">
-                  <span className="text-white/60">Success Rate</span>
-                  <span className="text-white">54%</span>
-                </div>
-                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-                  <div className="h-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.5)] transition-all duration-1000" style={{ width: '54%' }} />
-                </div>
-              </div>
-              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed italic">
-                "Students are struggling with Question #14. Consider reviewing integration by parts."
-              </p>
-            </Card>
+            </div>
+          </div>
+        </div>
+      )}
 
-            <Card className="p-6 border-white/5 bg-white/[0.01] space-y-6">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.1)]">
-                  <CheckCircle className="w-6 h-6 text-emerald-500" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white">Cloud Status</p>
-                  <p className="text-xs text-emerald-500/80 font-semibold italic">All Systems Operational</p>
+      {/* ── Quick Actions ── */}
+      <div className="space-y-5">
+        <h2 className="text-lg font-bold text-white flex items-center gap-3">
+          <div className="w-1.5 h-6 bg-[var(--color-accent-blue)] rounded-full" />
+          Quick Actions
+        </h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[
+            { label: 'Upload Document', icon: FileText, color: 'blue', tab: 'library' },
+            { label: 'Create Custom Test', icon: PencilSimple, color: 'indigo', tab: 'custom-test' },
+            { label: 'View Scores', icon: ChartBar, color: 'emerald', tab: 'results' },
+            { label: 'Manage Modules', icon: FolderOpen, color: 'amber', tab: 'modules' },
+          ].map(({ label, icon: Icon, color, tab }) => (
+            <button
+              key={tab}
+              onClick={() => onNavigate?.(tab)}
+              className={`group flex flex-col justify-between p-6 rounded-3xl border bg-white/[0.02] hover:bg-white/[0.05] transition-all text-left h-36 relative overflow-hidden
+                ${color === 'blue' ? 'border-[var(--color-accent-blue)]/20 hover:border-[var(--color-accent-blue)]/40' : ''}
+                ${color === 'indigo' ? 'border-indigo-500/20 hover:border-indigo-500/40' : ''}
+                ${color === 'emerald' ? 'border-emerald-500/20 hover:border-emerald-500/40' : ''}
+                ${color === 'amber' ? 'border-amber-500/20 hover:border-amber-500/40' : ''}
+              `}
+            >
+              <div className={`absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-20 blur-2xl transition-all group-hover:scale-150
+                ${color === 'blue' ? 'bg-[var(--color-accent-blue)]' : ''}
+                ${color === 'indigo' ? 'bg-indigo-500' : ''}
+                ${color === 'emerald' ? 'bg-emerald-500' : ''}
+                ${color === 'amber' ? 'bg-amber-500' : ''}
+              `} />
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-all z-10
+                ${color === 'blue' ? 'bg-[var(--color-accent-blue)]/10 text-[var(--color-accent-blue)] border-[var(--color-accent-blue)]/20 group-hover:bg-[var(--color-accent-blue)]/20' : ''}
+                ${color === 'indigo' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20 group-hover:bg-indigo-500/20' : ''}
+                ${color === 'emerald' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500/20' : ''}
+                ${color === 'amber' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 group-hover:bg-amber-500/20' : ''}
+              `}>
+                <Icon className="w-6 h-6" weight="duotone" />
+              </div>
+              <div className="flex items-end justify-between w-full mt-4 z-10">
+                <span className="text-base font-bold text-white group-hover:text-white transition-colors">{label}</span>
+                <div className="w-8 h-8 rounded-full flex items-center justify-center bg-white/10 opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0">
+                  <ArrowRight className="w-4 h-4 text-white" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/5">
-                <div>
-                  <p className="text-[10px] font-bold text-white/30 mb-1">LATENCY</p>
-                  <p className="text-sm font-bold text-white">24ms</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Stat Cards ── */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <StatCard label="Total Submissions" value={stats.totalSubmissions} sub={`${stats.todaySubmissions} today`} icon={TrendUp} color="blue" loading={loading} />
+        <StatCard label="Average Score" value={`${stats.avgScore}%`} sub="all tests" icon={Trophy} color="emerald" loading={loading} />
+        <StatCard label="Total Quizzes" value={stats.totalDocs} sub="available in library" icon={FileText} color="indigo" loading={loading} />
+        <StatCard label="Active Students" value={stats.activeStudents} sub={`of ${activeStudentCount} registered`} icon={Users} color="amber" loading={loading} />
+      </div>
+
+      {/* ── Main Content Grid ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+        {/* Recent Submissions */}
+        <div className="lg:col-span-7 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-white flex items-center gap-3">
+              <div className="w-1.5 h-6 bg-[var(--color-accent-blue)] rounded-full" />
+              Recent Submissions
+            </h2>
+            <Badge>{recentActivity.length}</Badge>
+          </div>
+          {loading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map(i => <div key={i} className="h-20 rounded-2xl bg-white/[0.02] animate-pulse" />)}
+            </div>
+          ) : recentActivity.length === 0 ? (
+            <div className="py-16 text-center border border-dashed border-white/5 rounded-2xl">
+              <p className="text-white/30 font-bold text-sm">No submissions yet</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {recentActivity.map((item) => (
+                <Card key={item.id} className="p-4 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-all group">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                        <UserCircle className="w-5 h-5 text-white/40" weight="duotone" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-white">{item.student?.full_name || '—'}</p>
+                        <p className="text-xs text-[var(--color-text-secondary)] truncate max-w-[200px]">{item.quiz?.title || '—'}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <p className="text-[10px] text-white/30 font-semibold hidden md:block">
+                        {new Date(item.completed_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                      <div className={`px-3 py-1.5 rounded-lg border font-black text-sm
+                        ${item.score >= 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                          : item.score >= 60 ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                          : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>
+                        {item.score}%
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Right Column */}
+        <div className="lg:col-span-5 space-y-6">
+
+          {/* Top & Bottom Performers */}
+          <div className="space-y-4">
+            <h2 className="text-lg font-bold text-white flex items-center gap-3">
+              <div className="w-1.5 h-6 bg-emerald-500 rounded-full" />
+              Student Performance
+            </h2>
+
+            {loading ? (
+              <div className="h-48 rounded-2xl bg-white/[0.02] animate-pulse" />
+            ) : (
+              <Card className="p-0 border-white/5 overflow-hidden divide-y divide-white/5">
+                {/* Top 3 */}
+                <div className="p-5 bg-emerald-500/5">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Trophy className="w-4 h-4 text-emerald-400" weight="duotone" />
+                    <p className="text-[12px] text-emerald-400 font-black ">Top Performers</p>
+                  </div>
+                  {topPerformers.length === 0 ? (
+                    <p className="text-sm font-semibold text-white/30">No data available</p>
+                  ) : topPerformers.map((s, i) => (
+                    <div key={s.id} className="flex items-center justify-between py-2 border-b border-white/5 last:border-0 last:pb-0">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-black text-white/20 w-4">{i + 1}</span>
+                        <p className="text-sm font-bold text-white/90">{s.full_name}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-[10px] font-bold text-white/30">{s.submissions}x</span>
+                        <span className="text-sm font-black text-emerald-400">{s.avgScore}%</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <div>
-                  <p className="text-[10px] font-bold text-white/30 mb-1">UPTIME</p>
-                  <p className="text-sm font-bold text-white">99.99%</p>
+
+                {/* Bottom 3 */}
+                <div className="p-5 bg-red-500/5 border-t border-red-500/10">
+                  <div className="flex items-center gap-2 mb-4">
+                    <TrendDown className="w-4 h-4 text-red-400" weight="duotone" />
+                    <p className="text-[12px] font-black text-red-400 ">Needs Attention</p>
+                  </div>
+                  {bottomPerformers.length === 0 ? (
+                    <p className="text-sm font-semibold text-white/30">No data available</p>
+                  ) : bottomPerformers.map((s, i) => (
+                    <div key={s.id} className="flex items-center justify-between py-2 border-b border-white/5 last:border-0 last:pb-0">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-black text-white/20 w-4">{i + 1}</span>
+                        <p className="text-sm font-bold text-white/90">{s.full_name}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-[10px] font-bold text-white/30">{s.submissions}x</span>
+                        <span className="text-sm font-black text-red-400">{s.avgScore}%</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            </Card>
+              </Card>
+            )}
+          </div>
+
+          {/* Never Submitted */}
+          <div className="space-y-4">
+            <h2 className="text-lg font-bold text-white flex items-center gap-3">
+              <div className="w-1.5 h-6 bg-amber-500 rounded-full" />
+              Never Submitted
+              {stats.studentsNeverSubmitted > 0 && (
+                <Badge>{stats.studentsNeverSubmitted}</Badge>
+              )}
+            </h2>
+            {loading ? (
+              <div className="h-32 rounded-2xl bg-white/[0.02] animate-pulse" />
+            ) : neverSubmitted.length === 0 ? (
+              <Card className="p-5 border-emerald-500/20 bg-emerald-500/5 flex items-center gap-3">
+                <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" weight="duotone" />
+                <p className="text-sm font-semibold text-emerald-400">All students have submitted!</p>
+              </Card>
+            ) : (
+              <Card className="p-0 border-white/5 overflow-hidden divide-y divide-white/5">
+                {neverSubmitted.map((s) => (
+                  <div key={s.id} className="flex items-center gap-3 p-3.5">
+                    <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
+                      <WarningCircle className="w-4 h-4 text-amber-400" weight="duotone" />
+                    </div>
+                    <p className="text-sm font-semibold text-white/80">{s.full_name}</p>
+                    <span className="ml-auto text-[10px] font-bold text-amber-500/60 uppercase tracking-wider">0 submission</span>
+                  </div>
+                ))}
+                {stats.studentsNeverSubmitted > 5 && (
+                  <div className="p-3 text-center">
+                    <p className="text-xs text-white/30">+{stats.studentsNeverSubmitted - 5} other students</p>
+                  </div>
+                )}
+              </Card>
+            )}
           </div>
         </div>
       </div>
@@ -215,36 +434,33 @@ export function AdminDashboard({ store }: { store: ReturnType<typeof useStore> }
   );
 }
 
-function ModernStatCard({ label, value, subValue, icon: Icon, color }: any) {
-  const colorMap: any = {
-    blue: 'from-blue-500/20 to-transparent text-blue-400',
-    emerald: 'from-emerald-500/20 to-transparent text-emerald-400',
-    indigo: 'from-indigo-500/20 to-transparent text-indigo-400',
-    amber: 'from-amber-500/20 to-transparent text-amber-400'
+// ─── Stat Card Sub-component ───────────────────────────────
+function StatCard({ label, value, sub, icon: Icon, color, loading }: any) {
+  const colors: any = {
+    blue: 'text-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)]/20',
+    emerald: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+    indigo: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
+    amber: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
   };
 
   return (
-    <Card className="relative p-8 border-white/5 bg-white/[0.01] hover:bg-white/[0.03] transition-all group overflow-hidden border-l-0">
-      <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${colorMap[color].split(' ')[0]}`} />
-      <div className="flex items-start justify-between mb-8">
-        <div className={`p-3 rounded-2xl bg-white/5 border border-white/10 group-hover:scale-110 transition-transform ${colorMap[color].split(' ')[1]}`}>
-          <Icon className="w-6 h-6" />
+    <Card className="p-5 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-all">
+      {loading ? (
+        <div className="space-y-3 animate-pulse">
+          <div className="w-10 h-10 rounded-xl bg-white/5" />
+          <div className="h-8 w-16 bg-white/5 rounded-lg" />
+          <div className="h-3 w-24 bg-white/5 rounded" />
         </div>
-      </div>
-      <div className="space-y-1">
-        <h3 className="text-4xl font-extrabold text-white tracking-tighter leading-none">{value}</h3>
-        <p className="text-sm font-semibold text-white/80">{label}</p>
-        <p className="text-xs text-[var(--color-text-dim)] pt-2 font-medium">{subValue}</p>
-      </div>
+      ) : (
+        <>
+          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center mb-4 ${colors[color]}`}>
+            <Icon className="w-5 h-5" weight="duotone" />
+          </div>
+          <p className="text-3xl font-extrabold text-white tracking-tight leading-none mb-1">{value}</p>
+          <p className="text-xs font-semibold text-white/70">{label}</p>
+          <p className="text-[10px] text-[var(--color-text-dim)] mt-1">{sub}</p>
+        </>
+      )}
     </Card>
-  );
-}
-
-function UserIcon(props: any) {
-  return (
-    <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
-    </svg>
   );
 }

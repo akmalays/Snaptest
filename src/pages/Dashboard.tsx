@@ -21,7 +21,9 @@ import {
   PlayCircle,
   Lightning,
   Books,
-  Buildings
+  Buildings,
+  List,
+  X
 } from '@phosphor-icons/react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -34,6 +36,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
 
   const [activeTab, setActiveTab] = useState(currentUser.role === 'admin' ? 'dashboard' : 'test');
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const NavItem = ({ id, label, icon: Icon }: { id: string, label: string, icon: any }) => {
     const isActive = activeTab === id;
@@ -67,24 +70,40 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-deep)] flex font-sans text-[var(--color-text-primary)]">
+      {/* Mobile Menu Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 border-r border-[var(--color-border)] flex flex-col fixed inset-y-0 z-50 bg-[var(--color-bg-deep)]">
+      <aside className={`w-64 border-r border-[var(--color-border)] flex flex-col fixed inset-y-0 z-50 bg-[var(--color-bg-deep)] transition-transform duration-300 md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6">
-          <div className="flex items-center gap-3 px-2 mb-10">
-            <div className="w-10 h-10 bg-[var(--color-accent-blue)] rounded-2xl flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/20">
-              <Lightning className="w-6 h-6 text-white" weight="duotone" />
+          <div className="flex items-center justify-between px-2 mb-10">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-[var(--color-accent-blue)] rounded-2xl flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/20">
+                <Lightning className="w-6 h-6 text-white" weight="duotone" />
+              </div>
+              <div>
+                <h1 className="text-xl font-extrabold text-white leading-none font-heading tracking-tight">Snaptest</h1>
+                <p className="text-[8px] tracking-[0.2em] text-[var(--color-text-dim)] font-black mt-1">System Oversight</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-extrabold text-white leading-none font-heading tracking-tight">Snaptest</h1>
-              <p className="text-[8px] tracking-[0.2em] text-[var(--color-text-dim)] font-black mt-1">System Oversight</p>
-            </div>
+            <button className="md:hidden p-2 text-[var(--color-text-dim)] hover:text-white" onClick={() => setIsMobileMenuOpen(false)}>
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           <nav className="space-y-1.5">
             {menuItems.map((item) => (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setIsMobileMenuOpen(false);
+                }}
                 className={`w-full nav-item font-medium text-sm ${activeTab === item.id ? 'nav-item-active' : ''}`}
               >
                 <item.icon className={`w-5 h-5 transition-transform duration-300 ${activeTab === item.id ? 'scale-110' : 'group-hover:scale-110'}`} />
@@ -130,16 +149,24 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       />
 
       {/* Main Content */}
-      <main className="flex-1 ml-64 flex flex-col min-h-screen">
+      <main className="flex-1 md:ml-64 flex flex-col min-h-screen w-full">
         {/* Header */}
-        <header className="h-16 border-b border-[var(--color-border)] flex items-center justify-between px-8 sticky top-0 bg-[var(--color-bg-deep)]/80 backdrop-blur-md z-40">
-          <div className="relative w-96 group">
-            <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)] group-focus-within:text-[var(--color-accent-blue)] transition-colors" />
-            <input 
-              type="text" 
-              placeholder="Search evaluations, documents, or students..." 
-              className="w-full bg-white/5 border border-transparent focus:border-[var(--color-accent-blue)]/30 focus:bg-white/[0.07] rounded-full py-1.5 pl-10 pr-4 text-sm transition-all outline-none"
-            />
+        <header className="h-16 border-b border-[var(--color-border)] flex items-center justify-between px-4 md:px-8 sticky top-0 bg-[var(--color-bg-deep)]/80 backdrop-blur-md z-40">
+          <div className="flex items-center gap-3">
+            <button 
+              className="md:hidden p-2 -ml-2 text-[var(--color-text-dim)] hover:text-white transition-colors" 
+              onClick={() => setIsMobileMenuOpen(true)}
+            >
+              <List className="w-6 h-6" />
+            </button>
+            <div className="hidden md:block relative w-96 group">
+              <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)] group-focus-within:text-[var(--color-accent-blue)] transition-colors" />
+              <input 
+                type="text" 
+                placeholder="Search evaluations, documents, or students..." 
+                className="w-full bg-white/5 border border-transparent focus:border-[var(--color-accent-blue)]/30 focus:bg-white/[0.07] rounded-full py-1.5 pl-10 pr-4 text-sm transition-all outline-none"
+              />
+            </div>
           </div>
 
           <div className="flex items-center gap-4">
@@ -153,7 +180,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         <div className="flex-1 p-8 space-y-8 max-w-7xl">
           {activeTab === 'dashboard' ? (
             currentUser.role === 'admin' ? (
-              <AdminDashboard store={store} />
+              <AdminDashboard store={store} onNavigate={setActiveTab} />
             ) : (
               <UserDashboard store={store} />
             )
