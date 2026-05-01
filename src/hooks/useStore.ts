@@ -11,6 +11,36 @@ export function useStore() {
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [activeTest, setActiveTest] = useState<Quiz | null>(null);
 
+  // --- FIX 2: Fetch quizzes from Supabase (school-isolated via RLS), not localStorage ---
+  const fetchSchoolQuizzes = useCallback(async () => {
+    try {
+      const { data } = await supabase
+        .from('quizzes')
+        .select('*, questions(*)')
+        .order('created_at', { ascending: false });
+
+      if (data) {
+        setQuizzes(data.map((q: any) => ({
+          ...q,
+          durationSeconds: q.duration_seconds || 1200,
+          rules: q.rules || '',
+          questions: (q.questions || []).map((question: any) => ({
+            id: question.id,
+            type: question.type || 'multiple-choice',
+            text: question.text,
+            options: question.options,
+            correctAnswerIndex: question.correct_answer_index,
+            correctAnswerText: question.correct_answer_text,
+            imageUrl: question.image_url,
+            optionImages: question.option_images,
+          })),
+        })));
+      }
+    } catch (err) {
+      console.error('Error fetching school quizzes:', err);
+    }
+  }, []);
+
   const fetchProfile = async (id: string, email: string) => {
     try {
       const { data, error } = await supabase
@@ -34,6 +64,9 @@ export function useStore() {
         schoolId: data.school_id,
         schoolName: Array.isArray(data.schools) ? data.schools[0]?.name : (data.schools as any)?.name
       });
+
+      // Fetch quizzes after profile is loaded (school_id now known for RLS)
+      await fetchSchoolQuizzes();
     } catch (err) {
       console.error('Error fetching profile:', err);
       setCurrentUser({ id, name: email.split('@')[0], role: 'student' });
@@ -55,72 +88,91 @@ export function useStore() {
         fetchProfile(session.user.id, session.user.email!);
       } else {
         setCurrentUser(null);
+        setQuizzes([]); // Clear quizzes on logout
+        setActiveTest(null);
       }
       setLoading(false);
     });
 
-    // 3. Load Local Data (non-auth sensitive)
-    const storedQuizzes = localStorage.getItem('autoexam_quizzes');
+    // 3. Load attempts from localStorage (personal data, also isolated by RLS in Supabase)
     const storedAttempts = localStorage.getItem('autoexam_attempts');
-
-    if (storedQuizzes) setQuizzes(JSON.parse(storedQuizzes));
     if (storedAttempts) setAttempts(JSON.parse(storedAttempts));
 
     return () => subscription.unsubscribe();
   }, []);
 
   const login = useCallback(async (user: User) => {
-    // This is now handled by the auth listener, but we keep the type for compatibility if needed
     setCurrentUser(user);
   }, []);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
     setCurrentUser(null);
+    setQuizzes([]);
+    setActiveTest(null);
   }, []);
 
-  const saveQuiz = useCallback((quiz: Quiz) => {
-    setQuizzes((prev) => {
-      const updated = [quiz, ...prev];
-      localStorage.setItem('autoexam_quizzes', JSON.stringify(updated));
-      return updated;
-    });
-  }, []);
+  // saveQuiz refreshes from Supabase to stay school-isolated and in sync
+  const saveQuiz = useCallback(async (_quiz: Quiz) => {
+    await fetchSchoolQuizzes();
+  }, [fetchSchoolQuizzes]);
 
+  // --- FIX 1: updateActiveTest scoped to current user's school_id only ---
   const updateActiveTest = useCallback(async (quiz: Quiz | null) => {
+    if (!currentUser?.schoolId) {
+      console.error('Cannot activate test: school_id not available.');
+      return;
+    }
+
     try {
-      // 1. Set all to inactive
-      await supabase.from('quizzes').update({ is_active: false }).neq('id', '00000000-0000-0000-0000-000000000000');
-      
+      // 1. Deactivate ONLY this school's quizzes — not all schools
+      await supabase
+        .from('quizzes')
+        .update({ is_active: false })
+        .eq('school_id', currentUser.schoolId);
+
       if (quiz) {
-        // 2. Set target to active
-        await supabase.from('quizzes').update({ is_active: true }).eq('id', quiz.id);
+        // 2. Activate the target quiz (with school_id guard)
+        await supabase
+          .from('quizzes')
+          .update({ is_active: true })
+          .eq('id', quiz.id)
+          .eq('school_id', currentUser.schoolId);
       }
-      
+
       setActiveTest(quiz);
 
-      // Broadcast the change to everyone immediately
-      supabase.channel('active-test-channel').send({
+      // --- FIX 3: Broadcast only to THIS school's channel ---
+      supabase.channel(`active-test-${currentUser.schoolId}`).send({
         type: 'broadcast',
         event: 'TEST_CHANGED',
         payload: { quizId: quiz?.id || null }
       });
 
-      toast({ type: 'success', title: quiz ? 'Test Activated' : 'Test Deactivated', description: quiz ? 'Students can now begin the assessment.' : 'Assessment is no longer public.' });
+      toast({
+        type: 'success',
+        title: quiz ? 'Test Activated' : 'Test Deactivated',
+        description: quiz ? 'Students can now begin the assessment.' : 'Assessment is no longer public.'
+      });
     } catch (err: any) {
       console.error('Error activating test:', err.message);
     }
-  }, [toast]);
+  }, [currentUser, toast]);
 
-  // Real-time listener for active test
+  // --- FIX 3: Real-time channels namespaced per school_id ---
   useEffect(() => {
+    if (!currentUser?.schoolId) return;
+
+    const schoolId = currentUser.schoolId;
+
     const fetchAndSetSelected = async () => {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('quizzes')
         .select('*, questions(*)')
         .eq('is_active', true)
+        .eq('school_id', schoolId) // defense-in-depth on top of RLS
         .maybeSingle();
-      
+
       if (data) {
         setActiveTest({
           ...data,
@@ -144,19 +196,23 @@ export function useStore() {
 
     fetchAndSetSelected();
 
-    // 1. Listen for Database Changes (Fallback)
+    // DB changes: channel name + postgres filter both scoped to school
     const dbChannel = supabase
-      .channel('public:quizzes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'quizzes' }, () => {
-        fetchAndSetSelected();
-      })
+      .channel(`school-quizzes-${schoolId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'quizzes', filter: `school_id=eq.${schoolId}` },
+        () => {
+          fetchAndSetSelected();
+          fetchSchoolQuizzes();
+        }
+      )
       .subscribe();
 
-    // 2. Listen for Real-time Broadcasts (Instant)
+    // Broadcasts: school-specific channel — other schools never receive this
     const broadcastChannel = supabase
-      .channel('active-test-channel')
+      .channel(`active-test-${schoolId}`)
       .on('broadcast', { event: 'TEST_CHANGED' }, () => {
-        console.log("Real-time: Test status changed via broadcast");
         fetchAndSetSelected();
       })
       .subscribe();
@@ -165,7 +221,7 @@ export function useStore() {
       supabase.removeChannel(dbChannel);
       supabase.removeChannel(broadcastChannel);
     };
-  }, []);
+  }, [currentUser?.schoolId, fetchSchoolQuizzes]);
 
   const saveAttempt = useCallback((attempt: QuizAttempt) => {
     setAttempts((prev) => {
@@ -181,7 +237,6 @@ export function useStore() {
       await fetchProfile(session.user.id, session.user.email!);
     }
   }, []);
-
 
   return {
     currentUser,
