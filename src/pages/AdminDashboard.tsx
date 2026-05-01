@@ -5,26 +5,26 @@ import { Card, Badge, Button } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import {
   FileText,
-  ChartBar,
+  BarChart3,
   Trophy,
   Hourglass,
-  Lightning,
-  TrendUp,
-  TrendDown,
+  Zap,
+  TrendingUp,
+  TrendingDown,
   MonitorPlay,
-  CaretRight,
-  CheckCircle,
-  Buildings,
+  ChevronRight,
+  CheckCircle2,
+  Building2,
   Users,
   FolderOpen,
-  PencilSimple,
+  Edit2,
   ArrowRight,
-  CircleNotch,
-  UserCircle,
+  Loader2,
+  UserCircle2,
   Timer,
-  WarningCircle,
+  AlertCircle,
   XCircle
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────
 interface StudentPerf {
@@ -171,7 +171,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
         </div>
         <div className="flex items-center gap-4 bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
           <div className="w-10 h-10 rounded-xl bg-[var(--color-accent-blue)]/10 flex items-center justify-center border border-[var(--color-accent-blue)]/20">
-            <Buildings className="w-5 h-5 text-[var(--color-accent-blue)]" weight="duotone" />
+            <Building2 className="w-5 h-5 text-[var(--color-accent-blue)]" />
           </div>
           <div className="text-right">
             <p className="text-sm font-bold text-white leading-tight">{currentUser?.schoolName || 'Default School'}</p>
@@ -187,23 +187,23 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
           <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center animate-pulse">
-                <CheckCircle className="w-6 h-6 text-emerald-400" weight="duotone" />
+                <CheckCircle2 className="w-6 h-6 text-emerald-400" />
               </div>
               <div>
                 <p className="text-[10px] font-black text-emerald-400 uppercase tracking-[0.2em] mb-0.5">Test in Progress</p>
                 <h3 className="text-lg font-bold text-white">{activeTest.title}</h3>
                 <div className="flex items-center gap-4 mt-1">
                   <span className="text-xs text-emerald-400/80 flex items-center gap-1.5 font-semibold">
-                    <Timer className="w-3.5 h-3.5" weight="duotone" /> {activeTest.durationSeconds / 60} minutes
+                    <Timer className="w-3.5 h-3.5" /> {activeTest.durationSeconds / 60} minutes
                   </span>
                   <span className="text-xs text-white/40 flex items-center gap-1.5 font-semibold">
-                    <Users className="w-3.5 h-3.5" weight="duotone" /> {activeStudentCount} students registered
+                    <Users className="w-3.5 h-3.5" /> {activeStudentCount} students registered
                   </span>
                 </div>
               </div>
             </div>
             <Button variant="secondary" onClick={handleDeactivateTest} className="border-red-500/30 text-red-400 hover:bg-red-500/10 shrink-0">
-              <XCircle className="w-4 h-4 mr-2" weight="duotone" />
+              <XCircle className="w-4 h-4 mr-2" />
               Deactivate Test
             </Button>
           </div>
@@ -213,7 +213,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-                <MonitorPlay className="w-6 h-6 text-white/30" weight="duotone" />
+                <MonitorPlay className="w-6 h-6 text-white/30" />
               </div>
               <div>
                 <p className="text-md font-black text-white">Test Status</p>
@@ -233,8 +233,8 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
             { label: 'Upload Document', icon: FileText, color: 'blue', tab: 'library' },
-            { label: 'Create Custom Test', icon: PencilSimple, color: 'indigo', tab: 'custom-test' },
-            { label: 'View Scores', icon: ChartBar, color: 'emerald', tab: 'results' },
+            { label: 'Create Custom Test', icon: Edit2, color: 'indigo', tab: 'custom-test' },
+            { label: 'View Scores', icon: BarChart3, color: 'emerald', tab: 'results' },
             { label: 'Manage Modules', icon: FolderOpen, color: 'amber', tab: 'modules' },
           ].map(({ label, icon: Icon, color, tab }) => (
             <button
@@ -259,7 +259,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                 ${color === 'emerald' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500/20' : ''}
                 ${color === 'amber' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 group-hover:bg-amber-500/20' : ''}
               `}>
-                <Icon className="w-6 h-6" weight="duotone" />
+                <Icon className="w-6 h-6" />
               </div>
               <div className="flex items-end justify-between w-full mt-4 z-10">
                 <span className="text-base font-bold text-white group-hover:text-white transition-colors">{label}</span>
@@ -274,7 +274,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
 
       {/* ── Stat Cards ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-        <StatCard label="Total Submissions" value={stats.totalSubmissions} sub={`${stats.todaySubmissions} today`} icon={TrendUp} color="blue" loading={loading} />
+        <StatCard label="Total Submissions" value={stats.totalSubmissions} sub={`${stats.todaySubmissions} today`} icon={TrendingUp} color="blue" loading={loading} />
         <StatCard label="Average Score" value={`${stats.avgScore}%`} sub="all tests" icon={Trophy} color="emerald" loading={loading} />
         <StatCard label="Total Quizzes" value={stats.totalDocs} sub="available in library" icon={FileText} color="indigo" loading={loading} />
         <StatCard label="Active Students" value={stats.activeStudents} sub={`of ${activeStudentCount} registered`} icon={Users} color="amber" loading={loading} />
@@ -307,7 +307,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                       <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <UserCircle className="w-5 h-5 text-white/40" weight="duotone" />
+                        <UserCircle2 className="w-5 h-5 text-white/40" />
                       </div>
                       <div>
                         <p className="text-sm font-bold text-white">{item.student?.full_name || '—'}</p>
@@ -349,7 +349,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                 {/* Top 3 */}
                 <div className="p-5 bg-emerald-500/5">
                   <div className="flex items-center gap-2 mb-4">
-                    <Trophy className="w-4 h-4 text-emerald-400" weight="duotone" />
+                    <Trophy className="w-4 h-4 text-emerald-400" />
                     <p className="text-[12px] text-emerald-400 font-black ">Top Performers</p>
                   </div>
                   {topPerformers.length === 0 ? (
@@ -371,7 +371,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                 {/* Bottom 3 */}
                 <div className="p-5 bg-red-500/5 border-t border-red-500/10">
                   <div className="flex items-center gap-2 mb-4">
-                    <TrendDown className="w-4 h-4 text-red-400" weight="duotone" />
+                    <TrendingDown className="w-4 h-4 text-red-400" />
                     <p className="text-[12px] font-black text-red-400 ">Needs Attention</p>
                   </div>
                   {bottomPerformers.length === 0 ? (
@@ -406,7 +406,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
               <div className="h-32 rounded-2xl bg-white/[0.02] animate-pulse" />
             ) : neverSubmitted.length === 0 ? (
               <Card className="p-5 border-emerald-500/20 bg-emerald-500/5 flex items-center gap-3">
-                <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" weight="duotone" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
                 <p className="text-sm font-semibold text-emerald-400">All students have submitted!</p>
               </Card>
             ) : (
@@ -414,7 +414,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                 {neverSubmitted.map((s) => (
                   <div key={s.id} className="flex items-center gap-3 p-3.5">
                     <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-                      <WarningCircle className="w-4 h-4 text-amber-400" weight="duotone" />
+                      <AlertCircle className="w-4 h-4 text-amber-400" />
                     </div>
                     <p className="text-sm font-semibold text-white/80">{s.full_name}</p>
                     <span className="ml-auto text-[10px] font-bold text-amber-500/60 uppercase tracking-wider">0 submission</span>
@@ -454,7 +454,7 @@ function StatCard({ label, value, sub, icon: Icon, color, loading }: any) {
       ) : (
         <>
           <div className={`w-10 h-10 rounded-xl border flex items-center justify-center mb-4 ${colors[color]}`}>
-            <Icon className="w-5 h-5" weight="duotone" />
+            <Icon className="w-5 h-5" />
           </div>
           <p className="text-3xl font-extrabold text-white tracking-tight leading-none mb-1">{value}</p>
           <p className="text-xs font-semibold text-white/70">{label}</p>

@@ -7,24 +7,24 @@ import { StudentTest } from './StudentTest';
 import { SettingsPage } from './SettingsPage';
 import { ScoresPage } from './ScoresPage';
 import { 
-  SquaresFour,
-  FolderSimpleUser,
-  ChartBar,
+  LayoutDashboard,
+  FolderOpen,
+  BarChart3,
   Key,
-  GearSix,
-  SignOut,
+  Settings,
+  LogOut,
   Bell,
-  MagnifyingGlass,
-  CaretRight,
-  ClipboardText,
-  ProjectorScreen,
+  Search,
+  ChevronRight,
+  ClipboardList,
+  Presentation,
   PlayCircle,
-  Lightning,
-  Books,
-  Buildings,
-  List,
+  Zap,
+  Library,
+  Building2,
+  Menu,
   X
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
 
@@ -47,25 +47,25 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       >
         <Icon className={`w-5 h-5 ${isActive ? 'text-[var(--color-accent-blue)]' : ''}`} />
         <span className="font-medium">{label}</span>
-        {isActive && <CaretRight className="w-4 h-4 ml-auto text-[var(--color-accent-blue)]/50" />}
+        {isActive && <ChevronRight className="w-4 h-4 ml-auto text-[var(--color-accent-blue)]/50" />}
       </button>
     );
   };
   const menuItems = currentUser.role === 'admin' 
     ? [
-        { id: 'dashboard', label: 'Dashboard', icon: SquaresFour },
-        { id: 'library', label: 'File Manager', icon: FolderSimpleUser },
-        { id: 'custom-test', label: 'Custom Test', icon: ProjectorScreen },
-        { id: 'modules', label: 'Modules', icon: Books },
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'library', label: 'File Manager', icon: FolderOpen },
+        { id: 'custom-test', label: 'Custom Test', icon: Presentation },
+        { id: 'modules', label: 'Modules', icon: Library },
         { id: 'test', label: 'Start Test', icon: PlayCircle },
-        { id: 'results', label: 'Scores', icon: ChartBar },
-        { id: 'settings', label: 'Settings', icon: GearSix },
+        { id: 'results', label: 'Scores', icon: BarChart3 },
+        { id: 'settings', label: 'Settings', icon: Settings },
       ]
     : [
-        { id: 'dashboard', label: 'Dashboard', icon: SquaresFour },
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'test', label: 'Start Test', icon: PlayCircle },
-        { id: 'modules', label: 'Modules', icon: Books },
-        { id: 'settings', label: 'Settings', icon: GearSix },
+        { id: 'modules', label: 'Modules', icon: Library },
+        { id: 'settings', label: 'Settings', icon: Settings },
       ];
 
   return (
@@ -83,8 +83,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         <div className="p-6">
           <div className="flex items-center justify-between px-2 mb-10">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-[var(--color-accent-blue)] rounded-2xl flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/20">
-                <Lightning className="w-6 h-6 text-white" weight="duotone" />
+              <div className="w-12 h-12 bg-[var(--color-accent-blue)] rounded-[1rem] flex items-center justify-center shadow-xl shadow-[var(--color-accent-blue)]/30">
+                <Zap className="w-6 h-6 text-white fill-current" />
               </div>
               <div>
                 <h1 className="text-xl font-extrabold text-white leading-none font-heading tracking-tight">Snaptest</h1>
@@ -127,7 +127,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
                 onClick={() => setIsLogoutModalOpen(true)}
                 className="p-2 text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
               >
-                <SignOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4" />
               </button>
               <div className="absolute bottom-full right-0 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
                 Logout Session
@@ -157,10 +157,10 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
               className="md:hidden p-2 -ml-2 text-[var(--color-text-dim)] hover:text-white transition-colors" 
               onClick={() => setIsMobileMenuOpen(true)}
             >
-              <List className="w-6 h-6" />
+              <Menu className="w-6 h-6" />
             </button>
             <div className="hidden md:block relative w-96 group">
-              <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)] group-focus-within:text-[var(--color-accent-blue)] transition-colors" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)] group-focus-within:text-[var(--color-accent-blue)] transition-colors" />
               <input 
                 type="text" 
                 placeholder="Search evaluations, documents, or students..." 
@@ -199,7 +199,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           ) : (
             <div className="h-full flex flex-col items-center justify-center py-20 text-center">
               <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6">
-                <ChartBar className="w-8 h-8 text-[var(--color-text-dim)]" />
+                <BarChart3 className="w-8 h-8 text-[var(--color-text-dim)]" />
               </div>
               <h2 className="text-xl font-bold text-white mb-2">Module Under Construction</h2>
               <p className="text-[var(--color-text-secondary)] max-w-md">

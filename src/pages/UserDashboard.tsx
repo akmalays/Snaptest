@@ -6,16 +6,16 @@ import {
   Clock, 
   PlayCircle, 
   Trophy, 
-  CheckCircle, 
+  CheckCircle2, 
   ArrowRight,
-  MagnifyingGlass,
-  CaretLeft,
-  ChatCenteredText,
-  WarningCircle,
+  Search,
+  ChevronLeft,
+  MessageSquare,
+  AlertCircle,
   Hourglass,
   X,
-  Buildings
-} from '@phosphor-icons/react';
+  Building2
+} from 'lucide-react';
 import { Quiz, QuizAttempt } from '../types';
 import { supabase } from '../lib/supabase';
 
@@ -92,7 +92,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
               onClick={() => setViewingResult(null)}
               className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/40 hover:text-white transition-all"
             >
-              <CaretLeft className="w-5 h-5" />
+              <ChevronLeft className="w-5 h-5" />
             </button>
             <div>
               <h2 className="text-2xl font-bold text-white tracking-tight">{viewingResult.quizTitle}</h2>
@@ -177,7 +177,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                       <div className="pt-6 border-t border-white/5 animate-in slide-in-from-top-2 duration-500">
                         <div className="flex items-start gap-4 p-5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20">
                           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
-                            <CheckCircle className="w-5 h-5 text-emerald-500" />
+                            <CheckCircle2 className="w-5 h-5 text-emerald-500" />
                           </div>
                           <div className="flex-1">
                             <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest mb-1">Correct Solution</p>
@@ -198,7 +198,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                       <div className="pt-6 border-t border-white/5 animate-in slide-in-from-top-2 duration-500">
                         <div className="flex items-start gap-4 p-5 rounded-2xl bg-[var(--color-accent-blue)]/5 border border-[var(--color-accent-blue)]/20">
                           <div className="w-10 h-10 rounded-xl bg-[var(--color-accent-blue)]/10 flex items-center justify-center border border-[var(--color-accent-blue)]/20">
-                            <ChatCenteredText className="w-5 h-5 text-[var(--color-accent-blue)]" />
+                            <MessageSquare className="w-5 h-5 text-[var(--color-accent-blue)]" />
                           </div>
                           <div className="flex-1">
                             <div className="flex items-center justify-between mb-1">
@@ -244,7 +244,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
         </div>
         <div className="flex items-center gap-4 bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
-            <Buildings className="w-5 h-5 text-emerald-500" weight="duotone" />
+            <Building2 className="w-5 h-5 text-emerald-500" />
           </div>
           <div className="text-right">
             <p className="text-sm font-bold text-white leading-tight">{currentUser?.schoolName || 'Default School'}</p>
@@ -281,7 +281,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                   ${color === 'indigo' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : ''}
                   ${color === 'amber' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' : ''}
                 `}>
-                  <Icon className="w-4 h-4" weight="duotone" />
+                  <Icon className="w-4 h-4" />
                 </div>
                 <p className="text-2xl font-extrabold text-white tracking-tight leading-none mb-1">{value}</p>
                 <p className="text-xs font-semibold text-white/70">{label}</p>
@@ -309,7 +309,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
         ) : userAttempts.length === 0 ? (
           <div className="py-24 text-center border border-dashed border-white/5 rounded-2xl space-y-3">
             <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center mx-auto">
-              <FileText className="w-8 h-8 text-white/10" weight="duotone" />
+              <FileText className="w-8 h-8 text-white/10" />
             </div>
             <p className="text-sm font-bold text-white/30">No test history yet</p>
             <p className="text-xs text-white/20">Take tests activated by your teacher from the <strong className="text-white/30">Start Test</strong> menu</p>
@@ -328,7 +328,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                       ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                       : 'bg-white/5 border-white/10 text-white/20'
                   }`}>
-                    {attempt.status === 'graded' ? <Trophy className="w-5 h-5" weight="duotone" /> : <Hourglass className="w-5 h-5" weight="duotone" />}
+                    {attempt.status === 'graded' ? <Trophy className="w-5 h-5" /> : <Hourglass className="w-5 h-5" />}
                   </div>
                   <div>
                     <h3 className="font-bold text-white group-hover:text-[var(--color-accent-blue)] transition-colors">{attempt.quizTitle}</h3>
