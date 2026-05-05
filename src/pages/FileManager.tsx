@@ -144,6 +144,57 @@ const OSItem: React.FC<OSItemProps> = ({
   )
 }
 
+interface FolderTreeNodeProps {
+  folder: FolderType;
+  allFolders: FolderType[];
+  onSelect: (id: string | null) => void;
+  iconClass: string;
+  activeIconClass: string;
+}
+
+const FolderTreeNode: React.FC<FolderTreeNodeProps> = ({ folder, allFolders, onSelect, iconClass, activeIconClass }) => {
+  const children = allFolders.filter(f => f.parent_id === folder.id);
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="w-full">
+      <div className="flex items-center gap-2">
+        <button 
+          onClick={() => children.length > 0 && setIsOpen(!isOpen)}
+          className={`w-6 h-6 flex items-center justify-center transition-colors rounded ${children.length > 0 ? 'hover:bg-white/10 text-[var(--color-text-dim)] hover:text-white' : 'opacity-0 cursor-default'}`}
+          disabled={children.length === 0}
+        >
+          <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+        </button>
+        <button 
+          onClick={() => onSelect(folder.id)}
+          className="flex-1 p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
+        >
+          <div className={`w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center group-hover:${activeIconClass} transition-colors`}>
+            <Folder className={`w-4 h-4 text-[var(--color-text-dim)] group-hover:${iconClass}`} />
+          </div>
+          <span className="text-sm font-bold text-white">{folder.name}</span>
+        </button>
+      </div>
+      
+      {isOpen && children.length > 0 && (
+        <div className="pl-6 mt-2 space-y-2 border-l border-white/10 ml-3">
+          {children.map(child => (
+            <FolderTreeNode 
+              key={child.id}
+              folder={child}
+              allFolders={allFolders}
+              onSelect={onSelect}
+              iconClass={iconClass}
+              activeIconClass={activeIconClass}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, setActiveTest, activeTest } = store;
   const activeTestId = activeTest?.id;
@@ -1628,7 +1679,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       >
         <div className="space-y-4">
           <p className="text-xs text-[var(--color-text-dim)]">Select target folder for <strong>{movingFile?.name}</strong>:</p>
-          <div className="space-y-2">
+          <div className="space-y-2 max-h-[350px] overflow-y-auto custom-scrollbar pr-2">
             <button 
               onClick={() => handleMoveFile(null)}
               className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
@@ -1639,17 +1690,15 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               <span className="text-sm font-bold text-white">Library Root</span>
             </button>
             
-            {folders.map(folder => (
-              <button 
+            {folders.filter(f => !f.parent_id).map(folder => (
+              <FolderTreeNode 
                 key={folder.id}
-                onClick={() => handleMoveFile(folder.id)}
-                className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
-              >
-                <div className="w-8 h-8 rounded-lg bg-[var(--color-accent-blue)]/5 flex items-center justify-center group-hover:bg-[var(--color-accent-blue)]/10 transition-colors">
-                  <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
-                </div>
-                <span className="text-sm font-bold text-white">{folder.name}</span>
-              </button>
+                folder={folder}
+                allFolders={folders}
+                onSelect={handleMoveFile}
+                iconClass="text-[var(--color-accent-blue)]"
+                activeIconClass="bg-[var(--color-accent-blue)]/10"
+              />
             ))}
           </div>
           <div className="flex justify-end pt-4">
@@ -1813,7 +1862,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       >
         <div className="space-y-4">
           <p className="text-xs text-[var(--color-text-dim)]">Select target folder for <strong>{movingQuiz?.title}</strong>:</p>
-          <div className="space-y-2">
+          <div className="space-y-2 max-h-[350px] overflow-y-auto custom-scrollbar pr-2">
             <button 
               onClick={() => handleMoveQuiz(null)}
               className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
@@ -1824,17 +1873,15 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               <span className="text-sm font-bold text-white">All Tests (Root)</span>
             </button>
             
-            {quizFolders.map(folder => (
-              <button 
+            {quizFolders.filter(f => !f.parent_id).map(folder => (
+              <FolderTreeNode 
                 key={folder.id}
-                onClick={() => handleMoveQuiz(folder.id)}
-                className="w-full p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-left flex items-center gap-3 group transition-all"
-              >
-                <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center group-hover:bg-emerald-500/10 transition-colors">
-                  <Folder className="w-4 h-4 text-[var(--color-text-dim)] group-hover:text-emerald-500" />
-                </div>
-                <span className="text-sm font-bold text-white">{folder.name}</span>
-              </button>
+                folder={folder}
+                allFolders={quizFolders}
+                onSelect={handleMoveQuiz}
+                iconClass="text-emerald-500"
+                activeIconClass="bg-emerald-500/10"
+              />
             ))}
           </div>
         </div>
