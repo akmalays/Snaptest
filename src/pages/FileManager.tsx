@@ -185,8 +185,10 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isFolderDeleteModalOpen, setIsFolderDeleteModalOpen] = useState(false);
+  const [isFileDeleteModalOpen, setIsFileDeleteModalOpen] = useState(false);
   const [quizToDelete, setQuizToDelete] = useState<QuizType | null>(null);
   const [fileToShare, setFileToShare] = useState<FileType | null>(null);
+  const [fileToDelete, setFileToDelete] = useState<FileType | null>(null);
   const [folderToDelete, setFolderToDelete] = useState<FolderType | null>(null);
   const [folderToEdit, setFolderToEdit] = useState<FolderType | null>(null);
   const [isFolderEditModalOpen, setIsFolderEditModalOpen] = useState(false);
@@ -212,8 +214,37 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [detectedAnswers, setDetectedAnswers] = useState(false);
   const [questionCount, setQuestionCount] = useState(5);
   const [isRefining, setIsRefining] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<FileType | null>(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+  const [isFilePreviewLoading, setIsFilePreviewLoading] = useState(false);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileSelect = async (file: FileType) => {
+    // If clicking the same file, deselect
+    if (selectedFile?.id === file.id) {
+      setSelectedFile(null);
+      setFilePreviewUrl(null);
+      setSelectedQuiz(null);
+      return;
+    }
+    setSelectedFile(file);
+    setSelectedQuiz(null);
+    setResults([]);
+    setFilePreviewUrl(null);
+    setIsFilePreviewLoading(true);
+    try {
+      const { data, error } = await supabase.storage
+        .from('materials')
+        .createSignedUrl(file.storagePath, 3600);
+      if (error) throw error;
+      setFilePreviewUrl(data.signedUrl);
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Preview Failed', description: err.message });
+    } finally {
+      setIsFilePreviewLoading(false);
+    }
+  };
 
   const steps = [
     "Analyzing document structure...",
@@ -591,6 +622,31 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
+  const handleDeleteFile = async () => {
+    if (!fileToDelete) return;
+    try {
+      if (fileToDelete.storagePath) {
+        const { error: storageError } = await supabase.storage
+          .from('materials')
+          .remove([fileToDelete.storagePath]);
+        if (storageError) console.error('Error removing from storage:', storageError);
+      }
+      const { error } = await supabase.from('files').delete().eq('id', fileToDelete.id);
+      if (error) throw error;
+      
+      setFiles(files.filter(f => f.id !== fileToDelete.id));
+      if (selectedFile?.id === fileToDelete.id) {
+        setSelectedFile(null);
+        setFilePreviewUrl(null);
+      }
+      toast({ type: 'success', title: 'File Deleted', description: `"${fileToDelete.name}" has been removed.` });
+      setIsFileDeleteModalOpen(false);
+      setFileToDelete(null);
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Failed to delete file', description: err.message });
+    }
+  };
+
   const [isQuizMoveModalOpen, setIsQuizMoveModalOpen] = useState(false);
   const [movingQuiz, setMovingQuiz] = useState<QuizType | null>(null);
 
@@ -737,7 +793,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             title: activeFileName.split('.')[0] || 'New Quiz',
             created_by: userId,
             description: `Generated from ${activeFileName || 'Manual Edit'}`,
-            folder_id: currentQuizFolderId
+            folder_id: currentQuizFolderId,
+            school_id: currentUser?.schoolId
           })
           .select()
           .single();
@@ -835,7 +892,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Sidebar Library */}
-        <div className="lg:col-span-4 min-w-0 space-y-8 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
+        <div className="lg:col-span-4 min-w-0 space-y-8">
           {/* Documents Section */}
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
@@ -863,9 +920,9 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               )}
             </div>
             
-            <div className="space-y-3">
+            <div className="space-y-3 max-h-[25vh] overflow-y-auto pr-2 custom-scrollbar">
               {filteredFolders.length > 0 && (
-                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
+                <div className="space-y-2 mb-3">
                   {filteredFolders.map(folder => (
                     <Card 
                       key={folder.id} 
@@ -910,10 +967,11 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 <FileItem 
                   key={file.id}
                   file={file}
-                  isActive={activeFileName === file.name && isGenerating}
-                  onSelect={() => {}} // Just visual selection if needed later
+                  isActive={selectedFile?.id === file.id || (activeFileName === file.name && isGenerating)}
+                  onSelect={() => handleFileSelect(file)}
                   onMove={(f) => { setMovingFile(f); setIsMoveModalOpen(true); }}
                   onShare={(f) => { setFileToShare(f); setIsShareModalOpen(true); }}
+                  onDelete={(f) => { setFileToDelete(f); setIsFileDeleteModalOpen(true); }}
                   onGenerate={startAIGeneration}
                 />
               ))}
@@ -952,10 +1010,10 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 max-h-[25vh] overflow-y-auto pr-2 custom-scrollbar">
               {/* Quiz Folders */}
               {currentQuizFolderId === null && filteredQuizFolders.length > 0 && (
-                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
+                <div className="space-y-2 mb-3">
                   {filteredQuizFolders.map(folder => (
                     <Card 
                       key={folder.id} 
@@ -1093,16 +1151,25 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 className="space-y-6"
               >
                 <div className="border-b border-white/5 pb-4 space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg border ${results.length > 0 ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-white/5 border-white/10'}`}>
-                      {results.length > 0 ? <Sparkles className="w-4 h-4 text-emerald-500" /> : <Eye className="w-4 h-4 text-white" />}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`p-2 rounded-lg border flex-shrink-0 ${results.length > 0 ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-white/5 border-white/10'}`}>
+                        {results.length > 0 ? <Sparkles className="w-4 h-4 text-emerald-500" /> : <Eye className="w-4 h-4 text-white" />}
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="font-bold text-white leading-tight truncate">{selectedQuiz?.title || 'Newly Generated Questions'}</h2>
+                        <p className="text-[12px] text-[var(--color-text-dim)] truncate">
+                          {results.length > 0 ? 'Review and save to your library' : 'Viewing saved content'}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="font-bold text-white leading-tight">{selectedQuiz?.title || 'Newly Generated Questions'}</h2>
-                      <p className="text-[12px] text-[var(--color-text-dim)]">
-                        {results.length > 0 ? 'Review and save to your library' : 'Viewing saved content'}
-                      </p>
-                    </div>
+                    
+                    <button
+                      onClick={() => { setSelectedQuiz(null); setResults([]); setIsRefining(false); }}
+                      className="p-1.5 rounded-lg flex-shrink-0 text-[var(--color-text-dim)] hover:text-white hover:bg-white/5 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
                   
                   <div className="flex items-center justify-end flex-wrap gap-3">
@@ -1422,6 +1489,70 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                   )}
                 </div>
               </motion.div>
+            ) : (selectedFile && (isFilePreviewLoading || filePreviewUrl)) ? (
+              <motion.div
+                key={selectedFile.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="space-y-4"
+              >
+                {/* Preview Header */}
+                <div className="border-b border-white/5 pb-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 rounded-lg bg-[var(--color-accent-blue)]/10 border border-[var(--color-accent-blue)]/20 flex-shrink-0">
+                      <FileText className="w-4 h-4 text-[var(--color-accent-blue)]" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="font-bold text-white truncate">{selectedFile.name}</h2>
+                      <p className="text-[12px] text-[var(--color-text-dim)]">{selectedFile.size}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {filePreviewUrl && (
+                      <a
+                        href={filePreviewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 text-white border border-white/10 transition-colors"
+                      >
+                        <Eye className="w-3 h-3" />
+                        Open in Tab
+                      </a>
+                    )}
+                    <button
+                      onClick={() => { setSelectedFile(null); setFilePreviewUrl(null); }}
+                      className="p-1.5 rounded-lg text-[var(--color-text-dim)] hover:text-white hover:bg-white/5 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Preview Area */}
+                <div className="w-full bg-slate-900/50 rounded-xl border border-white/10 overflow-hidden" style={{ height: '65vh' }}>
+                  {isFilePreviewLoading ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-4">
+                      <Loader2 className="w-10 h-10 text-[var(--color-accent-blue)] animate-spin" />
+                      <p className="text-sm text-[var(--color-text-secondary)]">Loading preview...</p>
+                    </div>
+                  ) : filePreviewUrl ? (
+                    selectedFile.name.toLowerCase().endsWith('.pdf') ? (
+                      <iframe
+                        src={`${filePreviewUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH`}
+                        className="w-full h-full border-0"
+                        title={selectedFile.name}
+                      />
+                    ) : (
+                      <iframe
+                        src={`https://docs.google.com/gview?url=${encodeURIComponent(filePreviewUrl)}&embedded=true`}
+                        className="w-full h-full border-0 bg-white"
+                        title={selectedFile.name}
+                        allow="autoplay"
+                      />
+                    )
+                  ) : null}
+                </div>
+              </motion.div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center py-24 text-center glass-card bg-white/[0.01] border-dashed border-white/10 rounded-2xl">
                 <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6 border border-white/5 shadow-xl">
@@ -1429,7 +1560,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 </div>
                 <h3 className="text-lg font-bold text-white mb-2">Workspace Empty</h3>
                 <p className="text-[var(--color-text-secondary)] text-sm max-w-xs mx-auto">
-                  Select a document to generate questions, or a saved quiz to preview its content.
+                  Select a document to preview it, or a saved quiz to view its content.
                 </p>
               </div>
             )}
@@ -1517,7 +1648,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             <span className="text-sm text-[var(--color-text-dim)]">Number of Questions</span>
             <span className="text-sm font-bold text-[var(--color-accent-blue)]">{questionCount}</span>
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-2">
             {[10,25,50,100].map(num => (
               <button
                 key={num}
@@ -1531,6 +1662,20 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 {num}
               </button>
             ))}
+            <div className="relative">
+              <input 
+                type="number"
+                min="1"
+                max="200"
+                value={![10,25,50,100].includes(questionCount) && questionCount > 0 ? questionCount : ''}
+                onChange={(e) => setQuestionCount(parseInt(e.target.value) || 0)}
+                className={`w-full h-full text-center bg-transparent border rounded-lg text-sm font-bold transition-all focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                  ![10,25,50,100].includes(questionCount) && questionCount > 0
+                  ? 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)] text-white shadow-[0_0_15px_rgba(59,130,246,0.2)]' 
+                  : 'bg-white/5 border-white/5 text-[var(--color-text-dim)] focus:border-white/20 hover:bg-white/10'
+                }`}
+              />
+            </div>
           </div>
         </div>
       </ConfirmationModal>
@@ -1727,9 +1872,19 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         }}
         onConfirm={handleDeleteFolder}
         title="Delete Folder"
-        description={`Are you sure you want to delete "${folderToDelete?.name}"? All files within this folder will be moved to the Root directory.`}
+        description={`Are you sure you want to delete "${folderToDelete?.name}"? All files inside this folder will be moved to Root.`}
         confirmText="Delete Folder"
         cancelText="Cancel"
+        type="danger"
+      />
+
+      <ConfirmationModal
+        isOpen={isFileDeleteModalOpen}
+        onClose={() => setIsFileDeleteModalOpen(false)}
+        onConfirm={handleDeleteFile}
+        title="Delete File"
+        description={`Are you sure you want to delete "${fileToDelete?.name}"? This action cannot be undone.`}
+        confirmText="Delete File"
         type="danger"
       />
     </div>

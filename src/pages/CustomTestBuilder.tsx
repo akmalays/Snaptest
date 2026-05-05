@@ -94,7 +94,8 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         .insert({
           title,
           created_by: userId,
-          description: 'Custom Created Quiz'
+          description: 'Custom Created Quiz',
+          school_id: currentUser?.schoolId
         })
         .select()
         .single();
