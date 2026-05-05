@@ -563,12 +563,23 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
-  const handleMoveFile = (folderId: string | null) => {
+  const handleMoveFile = async (folderId: string | null) => {
     if (!movingFile) return;
-    setFiles(files.map(f => f.id === movingFile.id ? { ...f, folderId } : f));
-    setIsMoveModalOpen(false);
-    setMovingFile(null);
-    toast({ type: 'success', title: 'File Moved', description: `Moved to ${folderId ? folders.find(f => f.id === folderId)?.name : 'Root'}.` });
+    try {
+      const { error } = await supabase
+        .from('files')
+        .update({ folder_id: folderId })
+        .eq('id', movingFile.id);
+        
+      if (error) throw error;
+      
+      setFiles(files.map(f => f.id === movingFile.id ? { ...f, folderId } : f));
+      setIsMoveModalOpen(false);
+      setMovingFile(null);
+      toast({ type: 'success', title: 'File Moved', description: `Moved to ${folderId ? folders.find(f => f.id === folderId)?.name : 'Root'}.` });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Failed to move file', description: err.message });
+    }
   };
 
   const handleRenameQuizFolder = async () => {
@@ -1141,6 +1152,12 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                     <motion.div className="h-full bg-[var(--color-accent-blue)]" initial={{ width: 0 }} animate={{ width: `${(generationStep + 1) / steps.length * 100}%` }} />
                   </div>
                   <p className="text-xs font-mono text-[var(--color-text-dim)] uppercase tracking-widest">{steps[generationStep]}</p>
+                  
+                  <div className="pt-6 mt-6 border-t border-white/5">
+                    <p className="text-[10px] text-amber-500/80 font-bold uppercase tracking-wider">
+                      Please do not close or leave this page until the process is complete
+                    </p>
+                  </div>
                 </div>
               </motion.div>
             ) : (results.length > 0 || selectedQuiz) ? (
