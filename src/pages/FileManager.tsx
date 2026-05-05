@@ -16,9 +16,11 @@ import {
   ChevronRight,
   Eye,
   Trash2,
-  Save,
   Folder,
+  FolderOpen,
   FolderPlus,
+  Share2,
+  Save,
   MoreVertical,
   ChevronLeft,
   Edit2,
@@ -58,6 +60,7 @@ interface QuizType {
 interface FolderType {
   id: string;
   name: string;
+  parent_id?: string | null;
 }
 
 interface FileType {
@@ -67,6 +70,78 @@ interface FileType {
   status: 'uploaded' | 'processing' | 'completed';
   folderId: string | null;
   storagePath: string;
+}
+
+interface OSItemProps {
+  type: 'folder' | 'file' | 'quiz_folder' | 'quiz';
+  name: string;
+  subtext?: string;
+  isActive?: boolean;
+  onOpen: () => void;
+  actions: { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean }[];
+}
+
+const OSItem: React.FC<OSItemProps> = ({ 
+  type, 
+  name, 
+  subtext, 
+  isActive, 
+  onOpen, 
+  actions 
+}) => {
+  const [showMenu, setShowMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowMenu(false);
+      }
+    };
+    if (showMenu) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showMenu]);
+
+  return (
+    <div className="relative flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer group" onClick={() => setShowMenu(!showMenu)} onDoubleClick={onOpen}>
+      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isActive ? 'bg-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.3)] ring-1 ring-blue-500/50' : 'bg-white/5 group-hover:bg-white/10 group-hover:scale-105'} transition-all duration-300`}>
+        {type === 'folder' ? <Folder className="w-7 h-7 text-[var(--color-accent-blue)]" /> : 
+         type === 'quiz_folder' ? <Folder className="w-7 h-7 text-emerald-500" /> :
+         type === 'quiz' ? <ListTodo className="w-7 h-7 text-emerald-500" /> :
+         <FileText className={`w-7 h-7 ${isActive ? 'text-[var(--color-accent-blue)]' : 'text-[var(--color-text-dim)]'}`} />}
+      </div>
+      <div className="text-center w-full px-1">
+        <p className="text-xs font-bold text-white line-clamp-2 leading-tight mb-1 break-words">{name}</p>
+        {subtext && <p className="text-[9px] text-[var(--color-text-dim)] uppercase tracking-wider">{subtext}</p>}
+      </div>
+
+      <AnimatePresence>
+        {showMenu && (
+          <motion.div 
+            initial={{ opacity: 0, y: -10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            transition={{ duration: 0.15 }}
+            ref={menuRef} 
+            className="absolute top-[80%] left-1/2 -translate-x-1/2 z-50 min-w-[160px] bg-slate-900/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] py-1 overflow-hidden" 
+            onClick={e => e.stopPropagation()}
+          >
+            <button onClick={() => { setShowMenu(false); onOpen(); }} className="w-full px-3 py-2 text-left text-xs font-bold text-white hover:bg-white/10 flex items-center gap-3 transition-colors">
+              <FolderOpen className="w-3.5 h-3.5 text-blue-400" />
+              {type.includes('folder') ? 'Open Folder' : 'Open / Preview'}
+            </button>
+            <div className="h-px bg-white/5 my-1" />
+            {actions.map((action, i) => (
+              <button key={i} onClick={() => { setShowMenu(false); action.onClick(); }} className={`w-full px-3 py-2 text-left text-xs font-bold hover:bg-white/10 flex items-center gap-3 transition-colors ${action.danger ? 'text-red-400 hover:bg-red-500/10' : 'text-gray-300'}`}>
+                {action.icon}
+                {action.label}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
 }
 
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
@@ -135,6 +210,9 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         
         if (ffError) throw ffError;
         setFolders(fFolders);
+        
+        console.log('Fetched file folders:', fFolders);
+        console.log('Fetched quiz folders:', qFolders);
 
         // Fetch Files
         const { data: fileData, error: fError } = await supabase
@@ -165,7 +243,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     try {
       const { data, error } = await supabase
         .from('quiz_folders')
-        .insert({ name, created_by: currentUser?.id })
+        .insert({ name, created_by: currentUser?.id, parent_id: currentQuizFolderId || null })
         .select()
         .single();
 
@@ -492,7 +570,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         .from('file_folders')
         .insert({ 
           name: newFolderName.trim(),
-          created_by: currentUser.id
+          created_by: currentUser.id,
+          parent_id: currentFolderId || null
         })
         .select()
         .single();
@@ -872,12 +951,29 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
+  const getFolderPath = (folderId: string | null, type: 'file' | 'quiz'): FolderType[] => {
+    const path: FolderType[] = [];
+    let currentId = folderId;
+    const allFolders = type === 'file' ? folders : quizFolders;
+    
+    while (currentId) {
+      const folder = allFolders.find(f => f.id === currentId);
+      if (!folder) break;
+      path.unshift(folder);
+      currentId = folder.parent_id || null;
+    }
+    return path;
+  };
+
+  const docPath = getFolderPath(currentFolderId, 'file');
+  const quizPath = getFolderPath(currentQuizFolderId, 'quiz');
+
   const currentFolder = folders.find(f => f.id === currentFolderId);
-  const filteredFolders = currentFolderId === null ? folders : [];
+  const filteredFolders = folders.filter(f => (f.parent_id || null) === currentFolderId);
   const filteredFiles = files.filter(f => f.folderId === currentFolderId);
 
   const currentQuizFolder = quizFolders.find(f => f.id === currentQuizFolderId);
-  const filteredQuizFolders = currentQuizFolderId === null ? quizFolders : [];
+  const filteredQuizFolders = quizFolders.filter(f => (f.parent_id || null) === currentQuizFolderId);
   const filteredQuizzes = quizzes.filter(q => q.folderId === currentQuizFolderId);
 
   return (
@@ -903,7 +999,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Sidebar Library */}
-        <div className="lg:col-span-4 min-w-0 space-y-8">
+        <div className="lg:col-span-6 min-w-0 space-y-8">
           {/* Documents Section */}
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
@@ -911,79 +1007,63 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
                 <FileUp className="w-4 h-4 text-[var(--color-accent-blue)]" />
                 Documents
               </h2>
-              <Button variant="secondary" size="sm" onClick={() => setIsFolderModalOpen(true)}>
-                <FolderPlus className="w-3 h-3" />
-              </Button>
+              <div className="flex items-center gap-2">
+                <Badge className="bg-[var(--color-accent-blue)]/10 text-[var(--color-accent-blue)] border-[var(--color-accent-blue)]/20">{files.length}</Badge>
+                <Button variant="secondary" size="sm" onClick={() => setIsFolderModalOpen(true)}>
+                  <FolderPlus className="w-3 h-3" />
+                </Button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold">
+            <div className="flex items-center flex-wrap gap-2 text-[10px] uppercase tracking-widest font-bold">
               <button 
                 onClick={() => setCurrentFolderId(null)}
                 className={`${currentFolderId === null ? 'text-[var(--color-accent-blue)]' : 'text-[var(--color-text-dim)] hover:text-white'} transition-colors`}
               >
                 Root
               </button>
-              {currentFolderId && (
-                <>
+              {docPath.map((folder, index) => (
+                <React.Fragment key={folder.id}>
                   <ChevronRight className="w-3 h-3 text-[var(--color-text-dim)]" />
-                  <span className="text-[var(--color-accent-blue)]">{currentFolder?.name}</span>
-                </>
-              )}
+                  <button 
+                    onClick={() => setCurrentFolderId(folder.id)}
+                    className={`${index === docPath.length - 1 ? 'text-[var(--color-accent-blue)]' : 'text-[var(--color-text-dim)] hover:text-white'} transition-colors`}
+                  >
+                    {folder.name}
+                  </button>
+                </React.Fragment>
+              ))}
             </div>
             
-            <div className="space-y-3 max-h-[25vh] overflow-y-auto pr-2 custom-scrollbar">
-              {filteredFolders.length > 0 && (
-                <div className="space-y-2 mb-3">
-                  {filteredFolders.map(folder => (
-                    <Card 
-                      key={folder.id} 
-                      onClick={() => setCurrentFolderId(folder.id)}
-                      className="p-3 border-white/5 hover:border-[var(--color-accent-blue)]/30 transition-all cursor-pointer group bg-white/[0.01]"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <Folder className="w-4 h-4 text-[var(--color-accent-blue)]/70" />
-                          <span className="text-sm font-bold text-white truncate">{folder.name}</span>
-                        </div>
-                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button 
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setFolderToEdit(folder);
-                              setNewFolderName(folder.name);
-                              setIsFolderEditModalOpen(true);
-                            }}
-                            className="p-1 hover:bg-white/10 rounded text-[var(--color-text-dim)] hover:text-white transition-colors"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                          </button>
-                          <button 
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setFolderToDelete(folder);
-                              setIsFolderDeleteModalOpen(true);
-                            }}
-                            className="p-1 hover:bg-red-500/20 rounded text-[var(--color-text-dim)] hover:text-red-400 transition-colors"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-4 p-2 pb-10">
+              {filteredFolders.map(folder => (
+                <OSItem
+                  key={folder.id}
+                  type="folder"
+                  name={folder.name}
+                  subtext={`${files.filter(f => f.folderId === folder.id).length} files`}
+                  onOpen={() => setCurrentFolderId(folder.id)}
+                  actions={[
+                    { label: 'Rename', icon: <Edit2 className="w-3.5 h-3.5" />, onClick: () => { setFolderToEdit(folder); setNewFolderName(folder.name); setIsFolderEditModalOpen(true); } },
+                    { label: 'Delete', icon: <Trash2 className="w-3.5 h-3.5" />, danger: true, onClick: () => { setFolderToDelete(folder); setIsFolderDeleteModalOpen(true); } }
+                  ]}
+                />
+              ))}
 
               {filteredFiles.map(file => (
-                <FileItem 
+                <OSItem
                   key={file.id}
-                  file={file}
+                  type="file"
+                  name={file.name}
+                  subtext={file.size}
                   isActive={selectedFile?.id === file.id || (activeFileName === file.name && isGenerating)}
-                  onSelect={() => handleFileSelect(file)}
-                  onMove={(f) => { setMovingFile(f); setIsMoveModalOpen(true); }}
-                  onShare={(f) => { setFileToShare(f); setIsShareModalOpen(true); }}
-                  onDelete={(f) => { setFileToDelete(f); setIsFileDeleteModalOpen(true); }}
-                  onGenerate={startAIGeneration}
+                  onOpen={() => handleFileSelect(file)}
+                  actions={[
+                    { label: 'Generate Quiz', icon: <ChevronRight className="w-3.5 h-3.5" />, onClick: () => startAIGeneration(file.name) },
+                    { label: 'Move to Folder', icon: <FolderInput className="w-3.5 h-3.5" />, onClick: () => { setMovingFile(file); setIsMoveModalOpen(true); } },
+                    { label: 'Share', icon: <Share2 className="w-3.5 h-3.5" />, onClick: () => { setFileToShare(file); setIsShareModalOpen(true); } },
+                    { label: 'Delete', icon: <Trash2 className="w-3.5 h-3.5" />, danger: true, onClick: () => { setFileToDelete(file); setIsFileDeleteModalOpen(true); } }
+                  ]}
                 />
               ))}
             </div>
@@ -1004,125 +1084,59 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold">
+            <div className="flex items-center flex-wrap gap-2 text-[10px] uppercase tracking-widest font-bold">
               <button 
                 onClick={() => setCurrentQuizFolderId(null)}
                 className={`${currentQuizFolderId === null ? 'text-emerald-400' : 'text-[var(--color-text-dim)] hover:text-white'} transition-colors`}
               >
                 All Tests
               </button>
-              {currentQuizFolderId && (
-                <>
+              {quizPath.map((folder, index) => (
+                <React.Fragment key={folder.id}>
                   <ChevronRight className="w-3 h-3 text-[var(--color-text-dim)]" />
-                  <span className="text-emerald-400">
-                    {quizFolders.find(f => f.id === currentQuizFolderId)?.name}
-                  </span>
-                </>
-              )}
+                  <button 
+                    onClick={() => setCurrentQuizFolderId(folder.id)}
+                    className={`${index === quizPath.length - 1 ? 'text-emerald-400' : 'text-[var(--color-text-dim)] hover:text-white'} transition-colors`}
+                  >
+                    {folder.name}
+                  </button>
+                </React.Fragment>
+              ))}
             </div>
 
-            <div className="space-y-3 max-h-[25vh] overflow-y-auto pr-2 custom-scrollbar">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-4 p-2 pb-10">
               {/* Quiz Folders */}
-              {currentQuizFolderId === null && filteredQuizFolders.length > 0 && (
-                <div className="space-y-2 mb-3">
-                  {filteredQuizFolders.map(folder => (
-                    <Card 
-                      key={folder.id} 
-                      onClick={() => setCurrentQuizFolderId(folder.id)}
-                      className="p-3 border-white/5 hover:border-emerald-500/30 transition-all cursor-pointer group bg-white/[0.01] relative"
-                    >
-                      <div className="flex items-center justify-between pr-12">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Folder className="w-4 h-4 text-emerald-500/70 flex-shrink-0" />
-                          <span className="text-sm font-bold text-white truncate">{folder.name}</span>
-                        </div>
-                      </div>
-                      
-                      {/* Folder Actions */}
-                      <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setQuizFolderToEdit(folder);
-                            setNewQuizFolderName(folder.name);
-                            setIsQuizFolderEditModalOpen(true);
-                          }}
-                          className="p-1.5 text-white/30 hover:text-white hover:bg-white/5 rounded-lg transition-all"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setQuizFolderToDelete(folder);
-                            setIsQuizFolderDeleteModalOpen(true);
-                          }}
-                          className="p-1.5 text-white/30 hover:text-red-400 hover:bg-red-400/5 rounded-lg transition-all"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
+              {filteredQuizFolders.map(folder => (
+                <OSItem
+                  key={folder.id}
+                  type="quiz_folder"
+                  name={folder.name}
+                  subtext={`${quizzes.filter(q => q.folderId === folder.id).length} quizzes`}
+                  onOpen={() => setCurrentQuizFolderId(folder.id)}
+                  actions={[
+                    { label: 'Rename', icon: <Edit2 className="w-3.5 h-3.5" />, onClick: () => { setQuizFolderToEdit(folder); setNewQuizFolderName(folder.name); setIsQuizFolderEditModalOpen(true); } },
+                    { label: 'Delete', icon: <Trash2 className="w-3.5 h-3.5" />, danger: true, onClick: () => { setQuizFolderToDelete(folder); setIsQuizFolderDeleteModalOpen(true); } }
+                  ]}
+                />
+              ))}
 
               {/* Filtered Quizzes */}
               {filteredQuizzes.map(quiz => {
                 const isActiveTest = activeTestId === quiz.id;
                 return (
-                  <Card 
+                  <OSItem
                     key={quiz.id}
-                    onClick={() => { setSelectedQuiz(quiz); setResults([]); }}
-                    className={`p-4 border-white/5 hover:border-emerald-500/30 transition-all cursor-pointer group ${selectedQuiz?.id === quiz.id ? 'ring-1 ring-emerald-500 bg-emerald-500/5' : ''}`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${isActiveTest ? 'bg-emerald-500 text-white' : 'bg-white/5 text-[var(--color-text-dim)] group-hover:bg-emerald-500/10'}`}>
-                        <ClipboardCheck className="w-5 h-5" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-white truncate">{quiz.title}</p>
-                        <p className="text-[10px] text-[var(--color-text-dim)] uppercase tracking-wider mt-1">{quiz.questions.length} Qs // {quiz.createdAt}</p>
-                      </div>
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                        <div className="relative group/tooltip">
-                          <button 
-                            onClick={(e) => { e.stopPropagation(); handleSetAsTest(quiz); }}
-                            className={`p-1.5 rounded-md ${isActiveTest ? 'text-emerald-400 bg-emerald-400/10' : 'text-[var(--color-text-dim)] hover:text-emerald-400 hover:bg-white/5'}`}
-                          >
-                            <Play className="w-3 h-3" />
-                          </button>
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
-                            {isActiveTest ? 'Active Test' : 'Set as Active Test'}
-                          </div>
-                        </div>
-
-                        <div className="relative group/tooltip">
-                          <button 
-                            onClick={(e) => { e.stopPropagation(); setMovingQuiz(quiz); setIsQuizMoveModalOpen(true); }}
-                            className="p-1.5 text-[var(--color-text-dim)] hover:text-blue-400 hover:bg-blue-400/5 rounded-md"
-                          >
-                            <FolderInput className="w-3 h-3" />
-                          </button>
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
-                            Move to Folder
-                          </div>
-                        </div>
-
-                        <div className="relative group/tooltip">
-                          <button 
-                            onClick={(e) => { e.stopPropagation(); setQuizToDelete(quiz); setIsDeleteConfirmOpen(true); }}
-                            className="p-1.5 text-[var(--color-text-dim)] hover:text-red-400 hover:bg-red-400/5 rounded-md"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
-                            Delete Quiz
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
+                    type="quiz"
+                    name={quiz.title}
+                    subtext={`${quiz.questions.length} Qs`}
+                    isActive={selectedQuiz?.id === quiz.id || isActiveTest}
+                    onOpen={() => { setSelectedQuiz(quiz); setResults([]); }}
+                    actions={[
+                      { label: isActiveTest ? 'Active Test' : 'Set as Active Test', icon: <Play className="w-3.5 h-3.5" />, onClick: () => handleSetAsTest(quiz) },
+                      { label: 'Move to Folder', icon: <FolderInput className="w-3.5 h-3.5" />, onClick: () => { setMovingQuiz(quiz); setIsQuizMoveModalOpen(true); } },
+                      { label: 'Delete', icon: <Trash2 className="w-3.5 h-3.5" />, danger: true, onClick: () => { setQuizToDelete(quiz); setIsDeleteConfirmOpen(true); } }
+                    ]}
+                  />
                 );
               })}
             </div>
@@ -1130,7 +1144,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         </div>
 
         {/* Workspace Area */}
-        <div className="lg:col-span-8 h-full min-h-[60vh]">
+        <div className="lg:col-span-6 h-full min-h-[60vh]">
           <AnimatePresence mode="wait">
             {isGenerating ? (
               <motion.div 

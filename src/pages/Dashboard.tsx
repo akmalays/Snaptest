@@ -159,6 +159,12 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             >
               <Menu className="w-6 h-6" />
             </button>
+            <div className="md:hidden flex items-center gap-2">
+              <div className="w-8 h-8 bg-[var(--color-accent-blue)] rounded-lg flex items-center justify-center shadow-md shadow-[var(--color-accent-blue)]/30">
+                <Zap className="w-4 h-4 text-white fill-current" />
+              </div>
+              <h1 className="text-lg font-extrabold text-white leading-none font-heading tracking-tight">Snaptest</h1>
+            </div>
             <div className="hidden md:block relative w-96 group">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)] group-focus-within:text-[var(--color-accent-blue)] transition-colors" />
               <input 
@@ -177,7 +183,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         </header>
 
         {/* Content Area */}
-        <div className="flex-1 p-8 space-y-8 max-w-7xl">
+        <div className={`flex-1 p-8 space-y-8 ${activeTab === 'library' ? 'w-full max-w-full' : 'max-w-7xl'}`}>
           {activeTab === 'dashboard' ? (
             currentUser.role === 'admin' ? (
               <AdminDashboard store={store} onNavigate={setActiveTab} />
