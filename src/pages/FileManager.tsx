@@ -632,22 +632,17 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
   const handleShareModule = async (file: FileType) => {
     try {
-      // Ensure path is complete (folder/filename)
+      // Use the raw storage path directly (works for both public and private buckets)
       const fullPath = file.storagePath.includes('/') 
         ? file.storagePath 
         : `${currentUser?.id}/${file.storagePath}`;
-
-      // Get actual public URL from Supabase Storage
-      const { data: { publicUrl } } = supabase.storage
-        .from('materials')
-        .getPublicUrl(fullPath);
 
       const { error } = await supabase
         .from('learning_modules')
         .insert({
           title: file.name.replace(/\.[^/.]+$/, ""), // Remove extension
           description: `Comprehensive learning material extracted from ${file.name}.`,
-          file_url: publicUrl,
+          file_url: fullPath,  // Store raw storage path, not public URL
           file_type: file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'doc',
           file_size: file.size,
           author_id: currentUser?.id,

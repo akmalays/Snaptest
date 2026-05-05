@@ -22,6 +22,7 @@ interface Module {
   description: string;
   type: 'pdf' | 'doc';
   fileUrl: string;
+  authorId: string;
   author: string;
   updatedAt: string;
   size: string;
@@ -36,12 +37,84 @@ export function ModulesPage({ store }: ModulesPageProps) {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [moduleToDelete, setModuleToDelete] = useState<Module | null>(null);
   
   const { currentUser } = store;
   const { toast } = useToast();
   const isAdmin = currentUser?.role === 'admin';
+
+  // Extract storage path from either a raw path or a full Supabase URL
+  const getFilePath = (fileUrl: string): string => {
+    // New format: raw storage path like "userId/filename.pdf"
+    if (!fileUrl.startsWith('http')) return fileUrl;
+    // Old format: full public URL like ".../object/public/materials/userId/filename.pdf"
+    const marker = '/public/materials/';
+    const parts = fileUrl.split(marker);
+    return parts.length > 1 ? parts[1] : fileUrl;
+  };
+
+  // Try creating a signed URL for multiple possible path variants
+  const tryCreateSignedUrl = async (fileUrl: string, authorId: string): Promise<string> => {
+    const rawPath = getFilePath(fileUrl);
+    // Build candidate paths in order of likelihood
+    const candidates: string[] = [];
+
+    // 1. Path exactly as stored (may already include userId/ prefix)
+    candidates.push(rawPath);
+
+    // 2. Without userId prefix (in case auto-repair wrongly added it)
+    const withoutUserId = rawPath.startsWith(authorId + '/') ? rawPath.slice(authorId.length + 1) : null;
+    if (withoutUserId) candidates.push(withoutUserId);
+
+    // 3. With userId prefix (if not already there)
+    if (!rawPath.includes('/') && authorId) candidates.push(`${authorId}/${rawPath}`);
+
+    console.log('[Preview] Trying paths:', candidates);
+
+    for (const path of candidates) {
+      const { data, error } = await supabase.storage
+        .from('materials')
+        .createSignedUrl(path, 3600);
+      if (!error && data?.signedUrl) {
+        console.log('[Preview] Success with path:', path);
+        return data.signedUrl;
+      }
+      console.warn('[Preview] Failed for path:', path, error?.message);
+    }
+    throw new Error('File not found in storage. It may have been moved or deleted.');
+  };
+
+  // Open preview: generate signed URL with fallback path variants
+  const handleOpenPreview = async (module: Module) => {
+    setSelectedModule(module);
+    setSignedUrl(null);
+    setPreviewLoading(true);
+    try {
+      const url = await tryCreateSignedUrl(module.fileUrl, module.authorId);
+      setSignedUrl(url);
+    } catch (err: any) {
+      console.error('Signed URL error:', err);
+      const isAuthError = err?.message?.toLowerCase().includes('token') ||
+        err?.message?.toLowerCase().includes('auth');
+      toast({
+        type: 'error',
+        title: isAuthError ? 'Session Expired' : 'Preview Failed',
+        description: isAuthError
+          ? 'Your session has expired. Please log out and log in again.'
+          : err.message || 'Could not load file preview. Please try downloading instead.'
+      });
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleClosePreview = () => {
+    setSelectedModule(null);
+    setSignedUrl(null);
+  };
 
   useEffect(() => {
     const fetchModules = async () => {
@@ -79,6 +152,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
             description: m.description,
             type: m.file_type as 'pdf' | 'doc',
             fileUrl: fileUrl,
+            authorId: m.author_id,
             author: profile?.full_name || 'Administrator',
             updatedAt: new Date(m.created_at).toLocaleDateString(),
             size: m.file_size
@@ -190,7 +264,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
               <span className="text-[10px] font-bold text-[var(--color-text-dim)]">{module.size}</span>
               <div className="flex items-center gap-2">
                 <button 
-                  onClick={() => setSelectedModule(module)}
+                  onClick={() => handleOpenPreview(module)}
                   className="p-2 text-[var(--color-text-secondary)] hover:text-white hover:bg-white/5 rounded-lg transition-colors"
                   title="Preview"
                 >
@@ -234,50 +308,42 @@ export function ModulesPage({ store }: ModulesPageProps) {
       {/* Preview Modal */}
       <Modal 
         isOpen={!!selectedModule} 
-        onClose={() => setSelectedModule(null)}
+        onClose={handleClosePreview}
         title={selectedModule?.title}
-        maxWidth="2xl"
+        maxWidth="5xl"
       >
-        <div className="space-y-6">
-          <div className="aspect-[4/5] w-full bg-slate-900 rounded-xl border border-white/10 overflow-hidden relative group">
-            {selectedModule?.type === 'pdf' ? (
-              <div className="w-full h-full bg-white relative">
-                <embed 
-                  src={`${selectedModule.fileUrl}#toolbar=0&navpanes=0&scrollbar=0`} 
-                  type="application/pdf"
-                  className="w-full h-full"
-                />
-                <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <a 
-                    href={selectedModule.fileUrl} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="p-2 bg-slate-900/80 text-white rounded-lg hover:bg-[var(--color-accent-blue)] transition-colors flex items-center gap-2 text-xs font-bold backdrop-blur-md border border-white/10"
-                  >
-                    <Eye className="w-3 h-3" />
-                    Open in New Tab
-                  </a>
-                </div>
+        <div className="space-y-4">
+          {/* Preview Area */}
+          <div className="w-full bg-slate-900 rounded-xl border border-white/10 overflow-hidden relative" style={{ height: '75vh' }}>
+            {previewLoading ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-4">
+                <Loader2 className="w-10 h-10 text-[var(--color-accent-blue)] animate-spin" />
+                <p className="text-sm text-[var(--color-text-secondary)]">Loading preview...</p>
               </div>
+            ) : signedUrl ? (
+              selectedModule?.type === 'pdf' ? (
+                <iframe
+                  src={`${signedUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH`}
+                  className="w-full h-full border-0"
+                  title={selectedModule?.title}
+                />
+              ) : (
+                <iframe
+                  src={`https://docs.google.com/gview?url=${encodeURIComponent(signedUrl)}&embedded=true`}
+                  className="w-full h-full border-0 bg-white"
+                  title={selectedModule?.title}
+                  allow="autoplay"
+                />
+              )
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center p-12 text-center">
-                <div className="w-20 h-20 bg-blue-500/10 rounded-3xl flex items-center justify-center mb-6">
-                  <FileText className="w-10 h-10 text-blue-400" />
-                </div>
-                <h4 className="text-xl font-bold text-white mb-3">Document Preview Not Available</h4>
-                <p className="text-sm text-[var(--color-text-secondary)] max-w-sm mb-8 leading-relaxed">
-                  Rich document formats like .doc and .docx cannot be previewed directly in the browser for security reasons.
-                </p>
-                <Button className="px-8">
-                  <Download className="w-4 h-4 mr-2" />
-                  Download to View
-                </Button>
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center p-8">
+                <FileText className="w-12 h-12 text-[var(--color-text-dim)]" />
+                <p className="text-sm text-[var(--color-text-secondary)]">Preview unavailable. Try downloading the file.</p>
               </div>
             )}
-            
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
           </div>
 
+          {/* Footer Info & Actions */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-white/5 border border-white/10">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-lg bg-[var(--color-accent-blue)]/20 flex items-center justify-center">
@@ -289,20 +355,32 @@ export function ModulesPage({ store }: ModulesPageProps) {
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <Button variant="secondary" onClick={() => setSelectedModule(null)}>
+              <Button variant="secondary" onClick={handleClosePreview}>
                 Close
               </Button>
+              {signedUrl && (
+                <a
+                  href={signedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-white/5 hover:bg-white/10 text-white border border-white/10 transition-colors"
+                >
+                  <Eye className="w-4 h-4" />
+                  Open in Tab
+                </a>
+              )}
               <Button onClick={async () => {
                 if (!selectedModule) return;
-                const path = selectedModule.fileUrl.split('/public/materials/')[1];
-                const { data, error } = await supabase.storage.from('materials').download(path);
+                const path = getFilePath(selectedModule.fileUrl);
+                const { data } = await supabase.storage.from('materials').download(path);
                 if (data) {
                   const url = window.URL.createObjectURL(data);
                   const a = document.createElement('a');
                   a.href = url;
-                  a.download = selectedModule.title + (selectedModule.type === 'pdf' ? '.pdf' : '.doc');
+                  a.download = selectedModule.title + (selectedModule.type === 'pdf' ? '.pdf' : '.docx');
                   document.body.appendChild(a);
                   a.click();
+                  document.body.removeChild(a);
                   window.URL.revokeObjectURL(url);
                 }
               }}>
