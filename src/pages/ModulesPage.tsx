@@ -293,7 +293,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
       )}
 
       {/* Empty State */}
-      {filteredModules.length === 0 && (
+      {!loading && filteredModules.length === 0 && (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-6">
             <BookOpen className="w-8 h-8 text-[var(--color-text-dim)]" />

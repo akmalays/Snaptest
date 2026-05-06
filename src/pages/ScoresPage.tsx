@@ -10,6 +10,7 @@ import {
   FolderPlus, 
   Folder, 
   ChevronRight, 
+  ChevronLeft,
   User, 
   Clock, 
   CheckCircle2, 
@@ -58,6 +59,8 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
   // Selection & Grading State
   const [selectedAttempt, setSelectedAttempt] = useState<AttemptType | null>(null);
   const [isGradingModalOpen, setIsGradingModalOpen] = useState(false);
+  const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
+  const [quizToMove, setQuizToMove] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [gradingScores, setGradingScores] = useState<Record<string, { score: number, note: string }>>({});
   const [manualScore, setManualScore] = useState<number | null>(null);
@@ -83,17 +86,20 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
     try {
       const { data, error } = await supabase
         .from('quiz_folders')
-        .insert({ name: newFolderName, created_by: currentUser?.id })
+        .insert({ 
+          name: newFolderName, 
+          created_by: currentUser?.id,
+          parent_id: currentFolderId 
+        })
         .select()
         .single();
 
       if (error) throw error;
       
-      // Update local state without triggering the default effect unnecessarily
       setFolders(prev => [...prev, data]);
       setIsFolderModalOpen(false);
       setNewFolderName('');
-      toast({ type: 'success', title: 'Folder Created', description: `Results folder "${newFolderName}" is ready.` });
+      toast({ type: 'success', title: 'Folder Created', description: `Sub-folder "${newFolderName}" created.` });
     } catch (err: any) {
       toast({ type: 'error', title: 'Error', description: err.message });
     }
@@ -282,7 +288,21 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
-  // 1. Filter attempts by folder first
+  // Helper to get folder path for breadcrumbs
+  const getFolderPath = (folderId: string | null): any[] => {
+    const path = [];
+    let current = folders.find(f => f.id === folderId);
+    while (current) {
+      path.unshift(current);
+      current = folders.find(f => f.id === current.parent_id);
+    }
+    return path;
+  };
+
+  // Filter folders: only show top-level or children of current folder
+  const currentFolders = folders.filter(f => f.parent_id === currentFolderId);
+
+  // Filter attempts by folder first
   const folderAttempts = attempts.filter(a => 
     currentFolderId ? a.quiz?.folder_id === currentFolderId : !a.quiz?.folder_id
   );
@@ -316,9 +336,30 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-2xl font-bold text-white mb-1">Assessment Scores</h1>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold text-white mb-2">Assessment Scores</h1>
           <p className="text-[var(--color-text-secondary)] text-sm">Review student submissions and manage final evaluations.</p>
+          
+          {/* Breadcrumbs as Folder Indicator - Moved below description */}
+          <div className="flex items-center gap-2 text-[10px] font-bold text-white/40 uppercase tracking-widest bg-white/5 w-fit px-3 py-1.5 rounded-lg border border-white/5 mt-4">
+            <span 
+              className="cursor-pointer hover:text-white transition-colors"
+              onClick={() => setCurrentFolderId(null)}
+            >
+              Root
+            </span>
+            {getFolderPath(currentFolderId).map(f => (
+              <React.Fragment key={f.id}>
+                <ChevronRight className="w-3 h-3 text-white/20" />
+                <span 
+                  className="cursor-pointer hover:text-white transition-colors last:text-[var(--color-accent-blue)]"
+                  onClick={() => setCurrentFolderId(f.id)}
+                >
+                  {f.name}
+                </span>
+              </React.Fragment>
+            ))}
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <div className="relative">
@@ -341,21 +382,38 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         {/* Sidebar Folders */}
         <div className="lg:col-span-3 space-y-6">
           <div className="space-y-2">
-            <h3 className="text-base font-bold text-white/40 px-2">Folders</h3>
-            <button 
-              onClick={() => setCurrentFolderId(null)}
-              className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all duration-300 ${currentFolderId === null ? 'bg-white/10 text-white shadow-lg shadow-black/20' : 'text-white/40 hover:text-white hover:bg-white/5'}`}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${currentFolderId === null ? 'bg-[var(--color-accent-blue)] text-white' : 'bg-white/5 text-white/20'}`}>
-                  <BarChart3 className="w-4 h-4" />
+            <div className="flex items-center justify-between px-2 mb-2">
+              <h3 className="text-base font-bold text-white/40">Folders</h3>
+              {currentFolderId && (
+                <button 
+                  onClick={() => {
+                    const parent = folders.find(f => f.id === currentFolderId)?.parent_id;
+                    setCurrentFolderId(parent || null);
+                  }}
+                  className="p-1 hover:bg-white/5 rounded-lg text-white/40 hover:text-white transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {currentFolderId === null && (
+              <button 
+                onClick={() => setCurrentFolderId(null)}
+                className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all duration-300 bg-white/10 text-white shadow-lg shadow-black/20`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--color-accent-blue)] text-white`}>
+                    <BarChart3 className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-bold tracking-tight">Library Root</span>
                 </div>
-                <span className="text-sm font-bold tracking-tight">Library Root</span>
-              </div>
-              <Badge variant="outline" className="text-[10px] opacity-40 font-mono">{attempts.filter(a => !a.quiz?.folder_id).length}</Badge>
-            </button>
+                <Badge variant="outline" className="text-[10px] opacity-40 font-mono">{attempts.filter(a => !a.quiz?.folder_id).length}</Badge>
+              </button>
+            )}
+
             <div className="pt-2 space-y-1">
-              {folders.map(f => (
+              {currentFolders.map(f => (
                 <div key={f.id} className="group/folder relative">
                   <button 
                     onClick={() => setCurrentFolderId(f.id)}
@@ -369,7 +427,6 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                     </div>
                   </button>
                   
-                  {/* Actions: visible on hover */}
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-0 group-hover/folder:opacity-100 transition-all duration-300 transform translate-x-2 group-hover/folder:translate-x-0">
                     <button 
                       onClick={(e) => {
@@ -395,6 +452,9 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                   </div>
                 </div>
               ))}
+              {currentFolders.length === 0 && currentFolderId !== null && (
+                <p className="text-[10px] text-white/20 italic px-4 py-2">This folder is empty</p>
+              )}
             </div>
           </div>
         </div>
@@ -441,11 +501,18 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                     </div>
                     
                     <div className="flex items-center gap-4" onClick={e => e.stopPropagation()}>
-                      <MoveToFolderDropdown 
-                        currentFolderId={(group.attempts[0] as any)?.quiz?.folder_id}
-                        folders={folders}
-                        onMove={(folderId) => handleMoveQuizToFolder(group.quizId, folderId)}
-                      />
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="rounded-xl border-white/10 hover:bg-white/5"
+                        onClick={() => {
+                          setQuizToMove(group.quizId);
+                          setIsMoveModalOpen(true);
+                        }}
+                      >
+                        <FolderInput className="w-4 h-4 mr-2 text-white/40" />
+                        Move
+                      </Button>
                       
                       <Button variant="outline" size="sm" className="rounded-xl border-white/10 hover:bg-white/5 px-4" onClick={() => setExpandedQuizId(isExpanded ? null : group.quizId)}>
                         {isExpanded ? 'Hide Details' : 'View Results'}
@@ -757,6 +824,53 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         type="danger"
       />
 
+      {/* Move Quiz Modal */}
+      <Modal
+        isOpen={isMoveModalOpen}
+        onClose={() => setIsMoveModalOpen(false)}
+        title="Move Assessment Results"
+        maxWidth="md"
+      >
+        <div className="space-y-6">
+          <p className="text-sm text-white/60 px-1">Choose destination folder for this assessment and all its results:</p>
+          
+          <div className="max-h-[350px] overflow-y-auto custom-scrollbar pr-2 space-y-1">
+            <button
+              onClick={() => {
+                if (quizToMove) handleMoveQuizToFolder(quizToMove, null);
+                setIsMoveModalOpen(false);
+              }}
+              className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-all text-left group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
+                  <BarChart3 className="w-4 h-4 text-white/20" />
+                </div>
+                <span className="text-sm font-bold text-white/80 group-hover:text-white">Library Root</span>
+              </div>
+            </button>
+
+            <div className="my-2 border-t border-white/5" />
+
+            {folders.filter(f => !f.parent_id).map(folder => (
+              <FolderTreeNode 
+                key={folder.id} 
+                folder={folder} 
+                allFolders={folders} 
+                onSelect={(id) => {
+                  if (quizToMove) handleMoveQuizToFolder(quizToMove, id);
+                  setIsMoveModalOpen(false);
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="flex justify-end pt-4 border-t border-white/5">
+            <Button variant="secondary" onClick={() => setIsMoveModalOpen(false)}>Cancel</Button>
+          </div>
+        </div>
+      </Modal>
+
       <ConfirmationModal 
         isOpen={!!attemptToDelete}
         onClose={() => setAttemptToDelete(null)}
@@ -771,6 +885,47 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         confirmText="Yes, Delete Record"
         type="danger"
       />
+    </div>
+  );
+}
+
+// ─── Helper Components ──────────────────────────────────────
+
+function FolderTreeNode({ folder, allFolders, onSelect }: { folder: any, allFolders: any[], onSelect: (id: string) => void, key?: any }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const children = allFolders.filter(f => f.parent_id === folder.id);
+  const hasChildren = children.length > 0;
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1 group">
+        <button 
+          onClick={() => setIsOpen(!isOpen)}
+          className={`p-1.5 rounded-lg hover:bg-white/10 transition-colors ${!hasChildren ? 'opacity-0 cursor-default' : 'text-white/20'}`}
+        >
+          <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+        </button>
+        <button
+          onClick={() => onSelect(folder.id)}
+          className="flex-1 flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 transition-all text-left"
+        >
+          <Folder className="w-4 h-4 text-[var(--color-accent-blue)] opacity-60" />
+          <span className="text-sm font-bold text-white/80 group-hover:text-white">{folder.name}</span>
+        </button>
+      </div>
+      
+      {isOpen && hasChildren && (
+        <div className="ml-6 pl-2 border-l border-white/5 space-y-1">
+          {children.map(child => (
+            <FolderTreeNode 
+              key={child.id} 
+              folder={child} 
+              allFolders={allFolders} 
+              onSelect={onSelect} 
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

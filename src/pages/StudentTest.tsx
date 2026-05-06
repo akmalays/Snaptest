@@ -124,7 +124,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 animate-pulse">
         <div className="w-12 h-12 border-4 border-[var(--color-accent-blue)]/20 border-t-[var(--color-accent-blue)] rounded-full animate-spin" />
-        <p className="text-sm font-bold text-white/40 uppercase tracking-widest">Verifying Status...</p>
+        <p className="text-[var(--color-text-secondary)]">Verifying Status...</p>
       </div>
     );
   }
