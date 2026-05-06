@@ -73,7 +73,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
       // Fetch all attempts for this school (RLS handles isolation)
       const { data: attempts } = await supabase
         .from('attempts')
-        .select('score, completed_at, student_id, student:profiles(full_name)');
+        .select('score, completed_at, student_id, student:profiles(full_name, role)');
 
       // Fetch all students in this school
       const { data: students } = await supabase
@@ -89,9 +89,8 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
       // Fetch recent activity (last 6)
       const { data: activity } = await supabase
         .from('attempts')
-        .select('*, student:profiles(full_name), quiz:quizzes(title)')
-        .order('completed_at', { ascending: false })
-        .limit(6);
+        .select('*, student:profiles(full_name, role), quiz:quizzes(title)')
+        .order('completed_at', { ascending: false });
 
       if (attempts && students) {
         const total = attempts.length;
@@ -109,7 +108,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
         // Performers: group attempts by student
         const byStudent: Record<string, { full_name: string; scores: number[] }> = {};
         attempts.forEach((a: any) => {
-          if (!a.student_id) return;
+          if (!a.student_id || a.student?.role === 'admin') return;
           if (!byStudent[a.student_id]) {
             byStudent[a.student_id] = {
               full_name: a.student?.full_name || 'Unknown',
@@ -142,7 +141,10 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
         setActiveStudentCount(students.length);
       }
 
-      setRecentActivity(activity || []);
+      setRecentActivity((activity || [])
+        .filter((a: any) => a.student?.role !== 'admin')
+        .slice(0, 6)
+      );
     } catch (err: any) {
       console.error('Dashboard fetch error:', err.message);
     } finally {

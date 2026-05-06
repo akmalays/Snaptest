@@ -388,7 +388,7 @@ function TakeQuiz({ quiz, store, onComplete, onCancel }: { quiz: Quiz, store: Re
     setAnswers(prev => ({ ...prev, [questionId]: optionIndex }));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     let score = 0;
     quiz.questions.forEach(q => {
       if (answers[q.id] === q.correctAnswerIndex) {
@@ -408,7 +408,7 @@ function TakeQuiz({ quiz, store, onComplete, onCancel }: { quiz: Quiz, store: Re
       completedAt: Date.now()
     };
 
-    store.saveAttempt(attempt);
+    await store.saveAttempt(attempt);
     onComplete(attempt);
   };
 

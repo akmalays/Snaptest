@@ -120,6 +120,15 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  if (checkingStatus) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 animate-pulse">
+        <div className="w-12 h-12 border-4 border-[var(--color-accent-blue)]/20 border-t-[var(--color-accent-blue)] rounded-full animate-spin" />
+        <p className="text-sm font-bold text-white/40 uppercase tracking-widest">Verifying Status...</p>
+      </div>
+    );
+  }
+
   if (!activeTest) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-6">
@@ -153,9 +162,6 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
             Contact your administrator if you believe this is an error or if you need to retake the test.
           </p>
         </div>
-        <Button onClick={() => window.location.reload()} variant="secondary" className="px-10">
-          Return to Dashboard
-        </Button>
       </div>
     );
   }
@@ -194,7 +200,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
         {essayQuestions.length > 0 && (
           <p className="text-xs text-amber-400/80 italic">Note: Essay responses have been saved and are pending manual review.</p>
         )}
-        <Button onClick={() => window.location.reload()} variant="secondary">
+        <Button onClick={() => store.setActiveTest(null)} variant="secondary">
           Back to Dashboard
         </Button>
       </div>

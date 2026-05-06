@@ -17,8 +17,17 @@ export function Login({ onLogin }: LoginProps) {
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<'admin' | 'student'>('admin');
   const [schoolName, setSchoolName] = useState('');
+  const [shortCode, setShortCode] = useState('');
+  const [isShortCodeEdited, setIsShortCodeEdited] = useState(false);
   const [schoolCode, setSchoolCode] = useState('');
   const { toast } = useToast();
+
+  const slugify = (text: string) => {
+    return text
+      .toLowerCase()
+      .replace(/[^\w ]+/g, '')
+      .replace(/ +/g, '-');
+  };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,7 +43,8 @@ export function Login({ onLogin }: LoginProps) {
               full_name: fullName,
               role: role,
               school_name: role === 'admin' ? schoolName : null,
-              school_id: role === 'student' ? schoolCode : null
+              school_id: role === 'student' ? schoolCode : null,
+              short_code: role === 'admin' ? shortCode : null
             }
           }
         });
@@ -171,18 +181,49 @@ export function Login({ onLogin }: LoginProps) {
                 </div>
 
                 {role === 'admin' ? (
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-white/60 ml-1">School Name</label>
-                    <div className="relative">
-                      <Zap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                      <input 
-                        type="text" 
-                        required
-                        value={schoolName}
-                        onChange={(e) => setSchoolName(e.target.value)}
-                        placeholder="SMK Negeri 1 Jakarta" 
-                        className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
-                      />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-white/60 ml-1">School Name</label>
+                      <div className="relative">
+                        <Zap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
+                        <input 
+                          type="text" 
+                          required
+                          value={schoolName}
+                          onChange={(e) => {
+                            const name = e.target.value;
+                            setSchoolName(name);
+                            if (!isShortCodeEdited) {
+                              const slug = slugify(name);
+                              if (slug) {
+                                const randomSuffix = Math.random().toString(36).substring(2, 6);
+                                setShortCode(`${slug}-${randomSuffix}`);
+                              } else {
+                                setShortCode('');
+                              }
+                            }
+                          }}
+                          placeholder="SMK Negeri 1 Jakarta" 
+                          className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-white/60 ml-1">School Short Code</label>
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
+                        <input 
+                          type="text" 
+                          required
+                          value={shortCode}
+                          onChange={(e) => {
+                            setShortCode(e.target.value);
+                            setIsShortCodeEdited(true);
+                          }}
+                          placeholder="e.g. 1-smkn1tumpang" 
+                          className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
+                        />
+                      </div>
                     </div>
                   </div>
                 ) : (

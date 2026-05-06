@@ -71,11 +71,11 @@ export function Modal({
               duration: 0.5,
               ease: [0.16, 1, 0.3, 1] 
             }}
-            className={`relative w-full ${maxWidthClasses[maxWidth]} glass-card bg-[#0f172a]/98 border border-white/10 shadow-[0_32px_64px_-16px_rgba(0,0,0,0.6)] overflow-hidden pointer-events-auto`}
+            className={`relative w-full ${maxWidthClasses[maxWidth]} glass-card bg-[#0f172a]/98 border border-white/10 shadow-[0_32px_64px_-16px_rgba(0,0,0,0.6)] overflow-hidden pointer-events-auto max-h-[90vh] flex flex-col`}
           >
             {/* Header */}
             {(title || showCloseButton) && (
-              <div className="flex items-center justify-between px-8 py-5 border-b border-white/5">
+              <div className="flex items-center justify-between px-8 py-5 border-b border-white/5 flex-shrink-0">
                 {title ? (
                   <h3 className="text-lg font-bold text-white tracking-tight">{title}</h3>
                 ) : <div />}
@@ -92,7 +92,7 @@ export function Modal({
             )}
 
             {/* Body */}
-            <div className="p-8">
+            <div className="p-8 overflow-y-auto custom-scrollbar flex-1">
               {children}
             </div>
           </motion.div>

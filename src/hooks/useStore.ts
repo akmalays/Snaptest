@@ -223,13 +223,31 @@ export function useStore() {
     };
   }, [currentUser?.schoolId, fetchSchoolQuizzes]);
 
-  const saveAttempt = useCallback((attempt: QuizAttempt) => {
-    setAttempts((prev) => {
-      const updated = [attempt, ...prev];
-      localStorage.setItem('autoexam_attempts', JSON.stringify(updated));
-      return updated;
-    });
-  }, []);
+  const saveAttempt = useCallback(async (attempt: QuizAttempt) => {
+    try {
+      // Calculate percentage score for the database
+      const percentage = Math.round((attempt.score / attempt.totalQuestions) * 100);
+
+      const { error } = await supabase
+        .from('attempts')
+        .insert({
+          student_id: attempt.userId,
+          quiz_id: attempt.quizId,
+          score: percentage,
+          total_questions: attempt.totalQuestions,
+          correct_answers: attempt.score,
+          answers: attempt.answers,
+          school_id: currentUser?.schoolId,
+          status: 'pending'
+        });
+
+      if (error) throw error;
+
+      setAttempts((prev) => [attempt, ...prev]);
+    } catch (err) {
+      console.error('Error saving attempt to Supabase:', err);
+    }
+  }, [currentUser?.schoolId]);
 
   const refreshProfile = useCallback(async () => {
     const { data: { session } } = await supabase.auth.getSession();
