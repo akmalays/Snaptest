@@ -256,10 +256,10 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
       {/* Personal Learning Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Average Score', value: userAttempts.length > 0 ? `${avgScore}%` : '—', icon: Trophy, color: 'emerald', sub: 'all tests' },
-          { label: 'Best Score', value: userAttempts.length > 0 ? `${bestScore}%` : '—', icon: PlayCircle, color: 'blue', sub: 'highest achievement' },
+          { label: 'Average Score', value: userAttempts.length > 0 ? `${Math.round(avgScore)}%` : '—', icon: Trophy, color: 'emerald', sub: 'all tests' },
+          { label: 'Best Score', value: userAttempts.length > 0 ? `${Math.round(bestScore)}%` : '—', icon: PlayCircle, color: 'blue', sub: 'highest achievement' },
           { label: 'Completed Tests', value: userAttempts.length, icon: FileText, color: 'indigo', sub: 'tests finished' },
-          { label: 'Last Score', value: lastScore !== null ? `${lastScore}%` : '—', icon: Clock, color: 'amber', sub: userAttempts.length > 0 ? new Date(userAttempts[0].completedAt).toLocaleDateString('en-US') : 'none yet' },
+          { label: 'Last Score', value: lastScore !== null ? `${Math.round(lastScore)}%` : '—', icon: Clock, color: 'amber', sub: userAttempts.length > 0 ? new Date(userAttempts[0].completedAt).toLocaleDateString('en-US') : 'none yet' },
         ].map(({ label, value, icon: Icon, color, sub }) => (
           <div key={label} className={`p-5 rounded-2xl border bg-white/[0.02] hover:bg-white/[0.04] transition-all
             ${color === 'blue' ? 'border-[var(--color-accent-blue)]/20' : ''}
@@ -345,7 +345,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
                 <div className="flex items-center gap-6">
                   <div className="text-right">
                     <p className="text-3xl font-black text-white">
-                      {attempt.score}<span className="text-xs text-white/20">%</span>
+                      {Math.round(attempt.score)}<span className="text-xs text-white/20">%</span>
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/20 group-hover:text-white/50 transition-colors">

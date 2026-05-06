@@ -75,7 +75,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
     }, 0);
 
     const hasEssay = activeTest.questions.some(q => q.type === 'essay');
-    const initialScore = mcqs.length > 0 ? (correctMcqs / mcqs.length) * 100 : 0;
+    const initialScore = mcqs.length > 0 ? Math.round((correctMcqs / mcqs.length) * 100) : 0;
 
     try {
       const { error } = await supabase

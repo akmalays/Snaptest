@@ -277,7 +277,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
       {/* ── Stat Cards ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
         <StatCard label="Total Submissions" value={stats.totalSubmissions} sub={`${stats.todaySubmissions} today`} icon={TrendingUp} color="blue" loading={loading} />
-        <StatCard label="Average Score" value={`${stats.avgScore}%`} sub="all tests" icon={Trophy} color="emerald" loading={loading} />
+        <StatCard label="Average Score" value={`${Math.round(stats.avgScore)}%`} sub="all tests" icon={Trophy} color="emerald" loading={loading} />
         <StatCard label="Total Quizzes" value={stats.totalDocs} sub="available in library" icon={FileText} color="indigo" loading={loading} />
         <StatCard label="Active Students" value={stats.activeStudents} sub={`of ${activeStudentCount} registered`} icon={Users} color="amber" loading={loading} />
       </div>
@@ -324,7 +324,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                         ${item.score >= 80 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                           : item.score >= 60 ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
                           : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>
-                        {item.score}%
+                        {Math.round(item.score)}%
                       </div>
                     </div>
                   </div>
@@ -364,7 +364,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-[10px] font-bold text-white/30">{s.submissions}x</span>
-                        <span className="text-sm font-black text-emerald-400">{s.avgScore}%</span>
+                        <span className="text-sm font-black text-emerald-400">{Math.round(s.avgScore)}%</span>
                       </div>
                     </div>
                   ))}
@@ -386,7 +386,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-[10px] font-bold text-white/30">{s.submissions}x</span>
-                        <span className="text-sm font-black text-red-400">{s.avgScore}%</span>
+                        <span className="text-sm font-black text-red-400">{Math.round(s.avgScore)}%</span>
                       </div>
                     </div>
                   ))}

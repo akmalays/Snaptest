@@ -494,7 +494,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                             <User className="w-3 h-3" /> {group.attempts.length} Submissions
                           </span>
                           <span className="text-[12px] font-bold text-emerald-500 flex items-center gap-1.5">
-                            <BarChart3 className="w-3 h-3" /> {avgScore}% Average
+                            <BarChart3 className="w-3 h-3" /> {Math.round(avgScore)}% Average
                           </span>
                         </div>
                       </div>
@@ -549,7 +549,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                                 <div className="min-w-0">
                                   <p className="text-xs font-bold text-white truncate group-hover/rank:text-[var(--color-accent-blue)] transition-colors">{a.student.full_name}</p>
                                   <p className="text-lg font-black text-white/90 tracking-tighter mt-0.5">
-                                    {a.score}<span className="text-[10px] text-[var(--color-accent-blue)] ml-0.5">%</span>
+                                    {Math.round(a.score)}<span className="text-[10px] text-[var(--color-accent-blue)] ml-0.5">%</span>
                                   </p>
                                 </div>
                               </div>
@@ -588,7 +588,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                                 </td>
                                 <td className="px-6 py-4 text-center">
                                   <span className={`text-sm font-bold ${attempt.score >= 70 ? 'text-emerald-400' : 'text-white'}`}>
-                                    {attempt.score}%
+                                    {Math.round(attempt.score)}%
                                   </span>
                                 </td>
                                 <td className="px-6 py-4">
