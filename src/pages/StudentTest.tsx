@@ -31,13 +31,19 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const { toast } = useToast();
 
   useEffect(() => {
+    checkAttemptStatus();
     if (activeTest) {
       setTimeLeft(activeTest.durationSeconds);
-      checkAttemptStatus();
     }
   }, [activeTest, store.currentUser]);
 
   const checkAttemptStatus = async () => {
+    // If user is Admin, they don't need to check attempt status
+    if (store.currentUser?.role === 'admin') {
+      setCheckingStatus(false);
+      return;
+    }
+
     if (!activeTest || !store.currentUser) {
       if (activeTest && !store.currentUser) {
         // Wait for user to be available
@@ -139,14 +145,17 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
 
   if (!activeTest) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-6">
-        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center border border-white/10">
-          <Clock className="w-10 h-10 text-[var(--color-text-dim)]" />
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4 animate-in fade-in zoom-in duration-500">
+        <div className="relative mb-8">
+          <div className="absolute inset-0 bg-[var(--color-accent-blue)]/20 blur-3xl rounded-full" />
+          <div className="relative w-24 h-24 bg-white/5 rounded-full flex items-center justify-center border border-white/10 shadow-2xl">
+            <Clock className="w-10 h-10 text-[var(--color-text-dim)]" />
+          </div>
         </div>
-        <div>
-          <h2 className="text-2xl font-bold text-white mb-2">No Active Assessment</h2>
-          <p className="text-[var(--color-text-secondary)]">Please contact your administrator to deploy a test.</p>
-        </div>
+        <h2 className="text-3xl font-black text-white mb-4 tracking-tight">No Active Assessment</h2>
+        <p className="text-[var(--color-text-secondary)] max-w-sm mx-auto leading-relaxed">
+          Please contact your administrator to deploy a test. No evaluations are currently active for your school.
+        </p>
       </div>
     );
   }
