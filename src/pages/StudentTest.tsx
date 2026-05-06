@@ -38,7 +38,15 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   }, [activeTest, store.currentUser]);
 
   const checkAttemptStatus = async () => {
-    if (!activeTest || !store.currentUser) return;
+    if (!activeTest || !store.currentUser) {
+      if (activeTest && !store.currentUser) {
+        // Wait for user to be available
+        return;
+      }
+      setCheckingStatus(false);
+      return;
+    }
+
     setCheckingStatus(true);
     try {
       const { data, error } = await supabase
