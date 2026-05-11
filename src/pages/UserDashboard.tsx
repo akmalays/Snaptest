@@ -39,6 +39,22 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
     fetchData();
   }, [currentUser]);
 
+  // Auto-refresh when admin updates or deletes an attempt
+  useEffect(() => {
+    if (!currentUser?.id) return;
+
+    const channel = supabase
+      .channel(`student-attempts-${currentUser.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'attempts', filter: `student_id=eq.${currentUser.id}` },
+        () => { fetchData(); }
+      )
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  }, [currentUser?.id]);
+
   const fetchData = async () => {
     if (!currentUser) return;
     setLoading(true);
