@@ -85,17 +85,17 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
 
   if (viewingResult) {
     return (
-      <div className="max-w-4xl mx-auto space-y-10 py-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
-        <div className="flex items-center justify-between border-b border-white/10 pb-6">
-          <div className="flex items-center gap-4">
+      <div className="max-w-4xl mx-auto space-y-10 py-6 md:py-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/10 pb-6">
+          <div className="flex items-center gap-4 min-w-0">
             <button 
               onClick={() => setViewingResult(null)}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/40 hover:text-white transition-all"
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/40 hover:text-white transition-all shrink-0"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <div>
-              <h2 className="text-2xl font-bold text-white tracking-tight">{viewingResult.quizTitle}</h2>
+            <div className="min-w-0">
+              <h2 className="text-lg md:text-2xl font-bold text-white tracking-tight truncate">{viewingResult.quizTitle}</h2>
               <div className="flex items-center gap-3 mt-1">
                 <Badge variant={viewingResult.status === 'graded' ? 'emerald' : 'secondary'}>
                   {viewingResult.status === 'graded' ? 'Verification Complete' : 'Evaluation Pending'}
@@ -106,9 +106,9 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
               </div>
             </div>
           </div>
-          <div className="text-right">
-            <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-1">Final Score</p>
-            <p className="text-4xl font-black text-[var(--color-accent-blue)]">{viewingResult.score}%</p>
+          <div className="flex items-center gap-3 sm:flex-col sm:items-end pl-14 sm:pl-0">
+            <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Final Score</p>
+            <p className="text-3xl md:text-4xl font-black text-[var(--color-accent-blue)]">{Math.round(viewingResult.score)}%</p>
           </div>
         </div>
         
@@ -319,38 +319,37 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
             {userAttempts.map(attempt => (
               <div
                 key={attempt.id}
-                className="p-5 glass-card glass-card-hover border-white/5 cursor-pointer group flex justify-between items-center"
+                className="p-4 md:p-5 glass-card glass-card-hover border-white/5 cursor-pointer group flex items-center gap-3"
                 onClick={() => setViewingResult(attempt)}
               >
-                <div className="flex gap-5 items-center">
-                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center border shrink-0 transition-colors ${
-                    attempt.status === 'graded'
-                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-                      : 'bg-white/5 border-white/10 text-white/20'
-                  }`}>
-                    {attempt.status === 'graded' ? <Trophy className="w-5 h-5" /> : <Hourglass className="w-5 h-5" />}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-white group-hover:text-[var(--color-accent-blue)] transition-colors">{attempt.quizTitle}</h3>
-                    <div className="flex items-center gap-3 mt-1.5">
-                      <p className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
-                        {new Date(attempt.completedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </p>
-                      <Badge variant={attempt.status === 'graded' ? 'emerald' : 'secondary'} className="h-5 text-[9px]">
-                        {attempt.status === 'graded' ? 'Graded' : 'Pending Review'}
-                      </Badge>
-                    </div>
+                {/* Icon */}
+                <div className={`w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center border shrink-0 transition-colors ${
+                  attempt.status === 'graded'
+                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                    : 'bg-white/5 border-white/10 text-white/20'
+                }`}>
+                  {attempt.status === 'graded' ? <Trophy className="w-5 h-5" /> : <Hourglass className="w-5 h-5" />}
+                </div>
+
+                {/* Title + Meta */}
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold text-white text-sm md:text-base group-hover:text-[var(--color-accent-blue)] transition-colors truncate">{attempt.quizTitle}</h3>
+                  <div className="flex items-center gap-2 mt-1">
+                    <p className="text-[10px] font-mono text-white/30 uppercase tracking-widest shrink-0">
+                      {new Date(attempt.completedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
+                    <Badge variant={attempt.status === 'graded' ? 'emerald' : 'secondary'} className="h-5 text-[9px] shrink-0">
+                      {attempt.status === 'graded' ? 'Graded' : 'Pending Review'}
+                    </Badge>
                   </div>
                 </div>
-                <div className="flex items-center gap-6">
-                  <div className="text-right">
-                    <p className="text-3xl font-black text-white">
-                      {Math.round(attempt.score)}<span className="text-xs text-white/20">%</span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/20 group-hover:text-white/50 transition-colors">
-                    View <ArrowRight className="w-3 h-3" />
-                  </div>
+
+                {/* Score + Arrow */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <p className="text-2xl md:text-3xl font-black text-white">
+                    {Math.round(attempt.score)}<span className="text-xs text-white/20">%</span>
+                  </p>
+                  <ArrowRight className="w-3.5 h-3.5 text-white/20 group-hover:text-white/50 transition-colors" />
                 </div>
               </div>
             ))}

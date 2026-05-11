@@ -226,16 +226,16 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
 
   if (!testStarted) {
     return (
-      <div className="max-w-2xl mx-auto space-y-8 py-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div className="max-w-2xl mx-auto space-y-8 py-10 px-2 animate-in fade-in slide-in-from-bottom-4 duration-700">
         <div className="text-center space-y-4">
           <div className="w-16 h-16 bg-[var(--color-accent-blue)]/10 rounded-2xl flex items-center justify-center mx-auto border border-[var(--color-accent-blue)]/20">
             <Layout className="w-8 h-8 text-[var(--color-accent-blue)]" />
           </div>
-          <h1 className="text-3xl font-bold text-white">{activeTest.title}</h1>
+          <h1 className="text-xl md:text-3xl font-bold text-white break-words px-2">{activeTest.title}</h1>
           <p className="text-[var(--color-text-secondary)]">Ready to begin your evaluation?</p>
         </div>
 
-        <Card className="p-8 border-white/5 bg-white/[0.02] space-y-6">
+        <Card className="p-5 md:p-8 border-white/5 bg-white/[0.02] space-y-6">
           <div className="grid grid-cols-2 gap-6">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-[var(--color-text-dim)]">Total Questions</p>
