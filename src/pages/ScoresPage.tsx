@@ -242,6 +242,15 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         throw new Error('Update failed: Permission denied or record not found. Please check your Supabase RLS policies.');
       }
 
+      // ── Notify student their grade is ready ──
+      await supabase.from('notifications').insert({
+        user_id: selectedAttempt.student_id ?? data[0]?.student_id,
+        school_id: currentUser?.schoolId,
+        type: 'graded',
+        title: 'Your Results Are Ready',
+        message: `Your submission for "${selectedAttempt.quiz.title}" has been graded. Final score: ${finalScore}%.`,
+      });
+
       toast({ type: 'success', title: 'Grading Complete', description: `Final score for ${selectedAttempt.student.full_name} has been updated to ${finalScore}%.` });
       setIsGradingModalOpen(false);
       fetchData();

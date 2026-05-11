@@ -154,6 +154,26 @@ export function useStore() {
         title: quiz ? 'Test Activated' : 'Test Deactivated',
         description: quiz ? 'Students can now begin the assessment.' : 'Assessment is no longer public.'
       });
+
+      // ── Notify all students in this school ──
+      const { data: students } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('school_id', currentUser.schoolId)
+        .eq('role', 'student');
+
+      if (students && students.length > 0) {
+        const notifPayload = students.map((s: any) => ({
+          user_id: s.id,
+          school_id: currentUser.schoolId,
+          type: quiz ? 'test_active' : 'test_inactive',
+          title: quiz ? 'New Assessment Available' : 'Assessment Closed',
+          message: quiz
+            ? `"${quiz.title}" is now live. Good luck!`
+            : 'The active assessment has been closed by your administrator.',
+        }));
+        await supabase.from('notifications').insert(notifPayload);
+      }
     } catch (err: any) {
       console.error('Error activating test:', err.message);
     }
@@ -244,6 +264,24 @@ export function useStore() {
       if (error) throw error;
 
       setAttempts((prev) => [attempt, ...prev]);
+
+      // ── Notify admin(s) of new submission ──
+      const { data: admins } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('school_id', currentUser?.schoolId)
+        .eq('role', 'admin');
+
+      if (admins && admins.length > 0) {
+        const adminNotifs = admins.map((a: any) => ({
+          user_id: a.id,
+          school_id: currentUser?.schoolId,
+          type: 'new_submission',
+          title: 'New Submission',
+          message: `A student has submitted their responses. Check the Scores page to review.`,
+        }));
+        await supabase.from('notifications').insert(adminNotifs);
+      }
     } catch (err) {
       console.error('Error saving attempt to Supabase:', err);
     }

@@ -416,41 +416,21 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
           
           const isAdmin = store.currentUser?.role === 'admin';
           
-          if (!isAdmin && activeTest && store.currentUser) {
-            // STUDENT EXIT: Save a failed/abandoned attempt so they can't retake
-            try {
-              await supabase.from('attempts').insert({
-                student_id: store.currentUser.id,
-                quiz_id: activeTest.id,
-                score: 0,
-                total_questions: activeTest.questions.length,
-                correct_answers: 0,
-                answers: {},
-                status: 'abandoned',
-                completed_at: new Date().toISOString()
-              });
-              
-              toast({
-                type: 'warning',
-                title: 'Test Abandoned',
-                description: 'You have exited the test. This attempt has been recorded and you cannot retake it.'
-              });
-            } catch (err: any) {
-              console.error("Failed to record abandoned attempt:", err);
-            }
-            
-            // Clear active test for student
-            store.setActiveTest(null);
+          if (!isAdmin) {
+            // STUDENT EXIT: Just pause the test and return to start screen.
+            // Do NOT save any attempt — they can resume from the start screen.
+            setTestStarted(false);
+            setCurrentQuestionIndex(0);
           } else {
-            // ADMIN EXIT: Just deactivate the test
+            // ADMIN EXIT: Deactivate the test for the entire school
             store.setActiveTest(null);
           }
         }}
-        title={store.currentUser?.role === 'admin' ? "Deactivate Test?" : "Abandon Test?"}
+        title={store.currentUser?.role === 'admin' ? "Deactivate Test?" : "Exit Test?"}
         description={store.currentUser?.role === 'admin' 
           ? "Are you sure you want to stop this test session for everyone?" 
-          : "Are you sure you want to exit? Your progress will NOT be saved, and you will NOT be able to retake this test."}
-        confirmText={store.currentUser?.role === 'admin' ? "Yes, Deactivate" : "Yes, Abandon Test"}
+          : "Are you sure you want to exit? Your answers will NOT be submitted. You can resume from the start screen."}
+        confirmText={store.currentUser?.role === 'admin' ? "Yes, Deactivate" : "Yes, Exit"}
         cancelText="No, Stay"
       />
 

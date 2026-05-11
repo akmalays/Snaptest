@@ -13,7 +13,6 @@ import {
   Key,
   Settings,
   LogOut,
-  Bell,
   Search,
   ChevronRight,
   ClipboardList,
@@ -27,8 +26,9 @@ import {
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
-
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
+import { NotificationBell, NotificationPanel } from '../components/notification/NotificationPanel';
+import { useNotifications } from '../hooks/useNotifications';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -37,6 +37,9 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const [activeTab, setActiveTab] = useState(currentUser.role === 'admin' ? 'dashboard' : 'test');
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  const { notifications, unreadCount, markAllAsRead, markAsRead } = useNotifications(currentUser.id);
 
   const NavItem = ({ id, label, icon: Icon }: { id: string, label: string, icon: any }) => {
     const isActive = activeTab === id;
@@ -176,9 +179,21 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           </div>
 
           <div className="flex items-center gap-4">
-            <button className="p-2 text-[var(--color-text-dim)] hover:text-white transition-colors">
-              <Bell className="w-5 h-5" />
-            </button>
+            <div className="relative">
+              <NotificationBell
+                unreadCount={unreadCount}
+                onClick={() => setIsNotifOpen((v) => !v)}
+                isOpen={isNotifOpen}
+              />
+              <NotificationPanel
+                notifications={notifications}
+                unreadCount={unreadCount}
+                isOpen={isNotifOpen}
+                onClose={() => setIsNotifOpen(false)}
+                onMarkAllRead={markAllAsRead}
+                onMarkRead={markAsRead}
+              />
+            </div>
           </div>
         </header>
 
