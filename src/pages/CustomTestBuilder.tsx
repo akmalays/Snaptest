@@ -149,14 +149,14 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 max-w-4xl mx-auto">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white">Custom Test Builder</h1>
           <p className="text-[var(--color-text-secondary)] text-sm">Design your assessment from scratch with custom questions.</p>
         </div>
-        <Button onClick={handleSave} disabled={isSaving}>
+        <Button onClick={handleSave} disabled={isSaving} className="sm:shrink-0 w-full sm:w-auto">
           {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Rocket className="w-4 h-4 mr-2" />}
-          Save & Publish Quiz
+          Save &amp; Publish Quiz
         </Button>
       </div>
 
@@ -204,23 +204,25 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
 
       <div className="space-y-6">
         {questions.map((q, idx) => (
-          <Card key={q.id} className="p-6 border-white/5 bg-white/[0.02] hover:bg-white/[0.03] transition-colors relative group">
-            <div className="flex items-start gap-6">
-              <div className="flex flex-col items-center gap-2">
+          <Card key={q.id} className="p-4 md:p-6 border-white/5 bg-white/[0.02] hover:bg-white/[0.03] transition-colors relative group">
+            <div className="flex items-start gap-3 md:gap-6">
+              {/* Side: number + icon */}
+              <div className="flex flex-col items-center gap-1.5 shrink-0">
                 <span className="font-mono text-xs text-[var(--color-text-dim)]">{String(idx + 1).padStart(2, '0')}</span>
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${q.type === 'multiple-choice' ? 'bg-blue-500/10 text-blue-400' : 'bg-purple-500/10 text-purple-400'}`}>
-                  {q.type === 'multiple-choice' ? <ListOrdered className="w-4 h-4" /> : <Type className="w-4 h-4" />}
+                <div className={`w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center ${q.type === 'multiple-choice' ? 'bg-blue-500/10 text-blue-400' : 'bg-purple-500/10 text-purple-400'}`}>
+                  {q.type === 'multiple-choice' ? <ListOrdered className="w-3.5 h-3.5 md:w-4 md:h-4" /> : <Type className="w-3.5 h-3.5 md:w-4 md:h-4" />}
                 </div>
               </div>
               
-              <div className="flex-1 space-y-6">
+              {/* Main content */}
+              <div className="flex-1 min-w-0 space-y-5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary" className="capitalize">{q.type?.replace('-', ' ')}</Badge>
                   </div>
                   <button 
                     onClick={() => removeQuestion(q.id!)}
-                    className="p-1.5 text-[var(--color-text-dim)] hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="p-1.5 text-[var(--color-text-dim)] hover:text-red-400 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -239,7 +241,8 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
                 <div className="space-y-3">
                   <Label className="flex items-center gap-2">
                     <ImageIcon className="w-3.5 h-3.5" />
-                    Question Image (Recommended: Max 500KB)
+                    Question Image
+                    <span className="text-[10px] text-white/30 font-normal">(Max 500KB)</span>
                   </Label>
                   <div className="flex items-center gap-4">
                     <div className="flex-1">
@@ -282,7 +285,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
                 </div>
 
                 {q.type === 'multiple-choice' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4">
                     {q.options?.map((opt, oIdx) => (
                       <div key={oIdx} className="flex items-center gap-3">
                         <button 
@@ -358,12 +361,12 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         ))}
       </div>
 
-      <div className="flex items-center gap-4 justify-center py-6 border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.01]">
-        <Button variant="secondary" onClick={() => addQuestion('multiple-choice')}>
+      <div className="flex flex-col sm:flex-row items-center gap-3 justify-center py-6 px-4 sm:px-6 border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.01]">
+        <Button variant="secondary" onClick={() => addQuestion('multiple-choice')} className="w-full sm:w-auto">
           <ListOrdered className="w-4 h-4 mr-2" />
-           Add Multiple Choice
+          Add Multiple Choice
         </Button>
-        <Button variant="secondary" onClick={() => addQuestion('essay')}>
+        <Button variant="secondary" onClick={() => addQuestion('essay')} className="w-full sm:w-auto">
           <Type className="w-4 h-4 mr-2" />
           Add Essay Question
         </Button>

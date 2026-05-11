@@ -242,6 +242,15 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         throw new Error('Update failed: Permission denied or record not found. Please check your Supabase RLS policies.');
       }
 
+      // ── Notify student their grade is ready ──
+      await supabase.from('notifications').insert({
+        user_id: selectedAttempt.student_id ?? data[0]?.student_id,
+        school_id: currentUser?.schoolId,
+        type: 'graded',
+        title: 'Your Results Are Ready',
+        message: `Your submission for "${selectedAttempt.quiz.title}" has been graded. Final score: ${finalScore}%.`,
+      });
+
       toast({ type: 'success', title: 'Grading Complete', description: `Final score for ${selectedAttempt.student.full_name} has been updated to ${finalScore}%.` });
       setIsGradingModalOpen(false);
       fetchData();
@@ -361,20 +370,23 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-none">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
             <Input 
               placeholder="Search students or tests..." 
-              className="pl-10 w-64 bg-white/5 border-white/10"
+              className="pl-10 w-full sm:w-64 bg-white/5 border-white/10"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <Button variant="secondary" onClick={() => setIsFolderModalOpen(true)}>
-            <FolderPlus className="w-4 h-4 mr-2" />
+          <button
+            onClick={() => setIsFolderModalOpen(true)}
+            className="h-10 flex items-center gap-2 px-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm font-semibold text-white transition-all shrink-0"
+          >
+            <FolderPlus className="w-4 h-4" />
             New Folder
-          </Button>
+          </button>
         </div>
       </div>
 

@@ -226,16 +226,16 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
 
   if (!testStarted) {
     return (
-      <div className="max-w-2xl mx-auto space-y-8 py-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div className="max-w-2xl mx-auto space-y-8 py-10 px-2 animate-in fade-in slide-in-from-bottom-4 duration-700">
         <div className="text-center space-y-4">
           <div className="w-16 h-16 bg-[var(--color-accent-blue)]/10 rounded-2xl flex items-center justify-center mx-auto border border-[var(--color-accent-blue)]/20">
             <Layout className="w-8 h-8 text-[var(--color-accent-blue)]" />
           </div>
-          <h1 className="text-3xl font-bold text-white">{activeTest.title}</h1>
+          <h1 className="text-xl md:text-3xl font-bold text-white break-words px-2">{activeTest.title}</h1>
           <p className="text-[var(--color-text-secondary)]">Ready to begin your evaluation?</p>
         </div>
 
-        <Card className="p-8 border-white/5 bg-white/[0.02] space-y-6">
+        <Card className="p-5 md:p-8 border-white/5 bg-white/[0.02] space-y-6">
           <div className="grid grid-cols-2 gap-6">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-[var(--color-text-dim)]">Total Questions</p>
@@ -416,41 +416,21 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
           
           const isAdmin = store.currentUser?.role === 'admin';
           
-          if (!isAdmin && activeTest && store.currentUser) {
-            // STUDENT EXIT: Save a failed/abandoned attempt so they can't retake
-            try {
-              await supabase.from('attempts').insert({
-                student_id: store.currentUser.id,
-                quiz_id: activeTest.id,
-                score: 0,
-                total_questions: activeTest.questions.length,
-                correct_answers: 0,
-                answers: {},
-                status: 'abandoned',
-                completed_at: new Date().toISOString()
-              });
-              
-              toast({
-                type: 'warning',
-                title: 'Test Abandoned',
-                description: 'You have exited the test. This attempt has been recorded and you cannot retake it.'
-              });
-            } catch (err: any) {
-              console.error("Failed to record abandoned attempt:", err);
-            }
-            
-            // Clear active test for student
-            store.setActiveTest(null);
+          if (!isAdmin) {
+            // STUDENT EXIT: Just pause the test and return to start screen.
+            // Do NOT save any attempt — they can resume from the start screen.
+            setTestStarted(false);
+            setCurrentQuestionIndex(0);
           } else {
-            // ADMIN EXIT: Just deactivate the test
+            // ADMIN EXIT: Deactivate the test for the entire school
             store.setActiveTest(null);
           }
         }}
-        title={store.currentUser?.role === 'admin' ? "Deactivate Test?" : "Abandon Test?"}
+        title={store.currentUser?.role === 'admin' ? "Deactivate Test?" : "Exit Test?"}
         description={store.currentUser?.role === 'admin' 
           ? "Are you sure you want to stop this test session for everyone?" 
-          : "Are you sure you want to exit? Your progress will NOT be saved, and you will NOT be able to retake this test."}
-        confirmText={store.currentUser?.role === 'admin' ? "Yes, Deactivate" : "Yes, Abandon Test"}
+          : "Are you sure you want to exit? Your answers will NOT be submitted. You can resume from the start screen."}
+        confirmText={store.currentUser?.role === 'admin' ? "Yes, Deactivate" : "Yes, Exit"}
         cancelText="No, Stay"
       />
 
