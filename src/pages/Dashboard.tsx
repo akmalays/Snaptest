@@ -29,6 +29,7 @@ import { ModulesPage } from './ModulesPage';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { NotificationBell, NotificationPanel } from '../components/notification/NotificationPanel';
 import { useNotifications } from '../hooks/useNotifications';
+import { PushNotificationToggle } from '../components/PushNotificationToggle';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -178,7 +179,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <PushNotificationToggle userId={currentUser.id} />
             <div className="relative">
               <NotificationBell
                 unreadCount={unreadCount}

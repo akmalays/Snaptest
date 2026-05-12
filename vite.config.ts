@@ -11,12 +11,18 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA({
+        // Use injectManifest so we can write a custom SW with push support
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.png', 'icons/*.png'],
+        injectManifest: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        },
         manifest: {
           name: 'Snaptest - Digital Assessment System',
           short_name: 'Snaptest',
-          description: 'Multi-tenant digital assessment platform for schools',
+          description: 'Platform assessment digital multi-sekolah.',
           start_url: '/',
           display: 'standalone',
           background_color: '#0f172a',
@@ -34,31 +40,9 @@ export default defineConfig(({ mode }) => {
             { src: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
           ],
         },
-        workbox: {
-          // Cache strategy: network first for API, cache first for assets
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'supabase-api',
-                expiration: { maxEntries: 50, maxAgeSeconds: 60 * 5 }, // 5 min
-                networkTimeoutSeconds: 10,
-              },
-            },
-            {
-              urlPattern: /\.(png|jpg|jpeg|svg|gif|webp|ico)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'images',
-                expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 }, // 30 days
-              },
-            },
-          ],
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        },
         devOptions: {
-          enabled: true, // Enable PWA in dev mode for testing
+          enabled: true,
+          type: 'module',
         },
       }),
     ],
