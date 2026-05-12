@@ -242,7 +242,7 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
             <button
               key={tab}
               onClick={() => onNavigate?.(tab)}
-              className={`group flex flex-col justify-between p-6 rounded-3xl border bg-white/[0.02] hover:bg-white/[0.05] transition-all text-left h-36 relative overflow-hidden
+              className={`group flex flex-col justify-between p-4 sm:p-6 rounded-3xl border bg-white/[0.02] hover:bg-white/[0.05] transition-all text-left h-32 sm:h-36 relative overflow-hidden
                 ${color === 'blue' ? 'border-[var(--color-accent-blue)]/20 hover:border-[var(--color-accent-blue)]/40' : ''}
                 ${color === 'indigo' ? 'border-indigo-500/20 hover:border-indigo-500/40' : ''}
                 ${color === 'emerald' ? 'border-emerald-500/20 hover:border-emerald-500/40' : ''}
@@ -255,17 +255,17 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
                 ${color === 'emerald' ? 'bg-emerald-500' : ''}
                 ${color === 'amber' ? 'bg-amber-500' : ''}
               `} />
-              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-all z-10
+              <div className={`shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center border transition-all z-10
                 ${color === 'blue' ? 'bg-[var(--color-accent-blue)]/10 text-[var(--color-accent-blue)] border-[var(--color-accent-blue)]/20 group-hover:bg-[var(--color-accent-blue)]/20' : ''}
                 ${color === 'indigo' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20 group-hover:bg-indigo-500/20' : ''}
                 ${color === 'emerald' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500/20' : ''}
                 ${color === 'amber' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 group-hover:bg-amber-500/20' : ''}
               `}>
-                <Icon className="w-6 h-6" />
+                <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-              <div className="flex items-end justify-between w-full mt-4 z-10">
-                <span className="text-base font-bold text-white group-hover:text-white transition-colors">{label}</span>
-                <div className="w-8 h-8 rounded-full flex items-center justify-center bg-white/10 opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0">
+              <div className="flex items-end justify-between w-full mt-2 sm:mt-4 z-10">
+                <span className="text-sm sm:text-base font-bold text-white group-hover:text-white transition-colors pr-2 leading-tight">{label}</span>
+                <div className="w-6 h-6 sm:w-8 sm:h-8 shrink-0 rounded-full flex items-center justify-center bg-white/10 opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0">
                   <ArrowRight className="w-4 h-4 text-white" />
                 </div>
               </div>
@@ -306,17 +306,17 @@ export function AdminDashboard({ store, onNavigate }: { store: ReturnType<typeof
             <div className="space-y-3">
               {recentActivity.map((item) => (
                 <Card key={item.id} className="p-4 border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-all group">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                         <UserCircle2 className="w-5 h-5 text-white/40" />
                       </div>
-                      <div>
-                        <p className="text-sm font-bold text-white">{item.student?.full_name || '—'}</p>
-                        <p className="text-xs text-[var(--color-text-secondary)] truncate max-w-[200px]">{item.quiz?.title || '—'}</p>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-white truncate">{item.student?.full_name || '—'}</p>
+                        <p className="text-[10px] sm:text-xs text-[var(--color-text-secondary)] truncate">{item.quiz?.title || '—'}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-4 shrink-0">
                       <p className="text-[10px] text-white/30 font-semibold hidden md:block">
                         {new Date(item.completed_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                       </p>

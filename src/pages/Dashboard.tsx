@@ -234,7 +234,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         </header>
 
         {/* Content Area */}
-        <div className="flex-1 p-4 md:p-8 space-y-8 max-w-7xl pb-24 md:pb-8 w-full mx-auto">
+        <div className="flex-1 p-4 md:p-8 space-y-8 max-w-7xl pb-24 md:pb-8 w-full">
           {activeTab === 'dashboard' ? (
             currentUser.role === 'admin' ? (
               <AdminDashboard store={store} onNavigate={setActiveTab} />

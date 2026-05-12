@@ -49,10 +49,10 @@ export function NotificationPanel({ notifications, unreadCount, isOpen, onClose,
   return (
     <div
       ref={panelRef}
-      className="absolute right-0 top-full mt-3 w-96 bg-[var(--color-bg-deep)] border border-white/10 rounded-2xl shadow-2xl shadow-black/50 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200 origin-top-right"
+      className="absolute right-0 top-full mt-3 w-[300px] sm:w-96 bg-[var(--color-bg-deep)] border border-white/10 rounded-2xl shadow-2xl shadow-black/50 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200 origin-top-right"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+      <div className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b border-white/5">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-[var(--color-accent-blue)]/10 border border-[var(--color-accent-blue)]/20 rounded-xl flex items-center justify-center">
             <Bell className="w-4 h-4 text-[var(--color-accent-blue)]" />
@@ -67,7 +67,7 @@ export function NotificationPanel({ notifications, unreadCount, isOpen, onClose,
         {unreadCount > 0 && (
           <button
             onClick={onMarkAllRead}
-            className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-accent-blue)] hover:text-white transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
+            className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-[var(--color-accent-blue)] hover:text-white transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
           >
             <CheckCheck className="w-3.5 h-3.5" />
             Mark all read
@@ -76,7 +76,7 @@ export function NotificationPanel({ notifications, unreadCount, isOpen, onClose,
       </div>
 
       {/* List */}
-      <div className="max-h-[420px] overflow-y-auto divide-y divide-white/5">
+      <div className="max-h-[50vh] sm:max-h-[420px] overflow-y-auto divide-y divide-white/5">
         {notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-4">
             <div className="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center border border-white/5">

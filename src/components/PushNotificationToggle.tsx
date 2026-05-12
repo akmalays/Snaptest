@@ -1,4 +1,4 @@
-import { Bell, BellOff, Loader2 } from 'lucide-react';
+import { Megaphone, MegaphoneOff, Loader2 } from 'lucide-react';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 
 interface Props {
@@ -25,9 +25,9 @@ export function PushNotificationToggle({ userId }: Props) {
         {isLoading ? (
           <Loader2 className="w-5 h-5 animate-spin" />
         ) : isSubscribed ? (
-          <Bell className="w-5 h-5" />
+          <Megaphone className="w-5 h-5" />
         ) : (
-          <BellOff className="w-5 h-5" />
+          <MegaphoneOff className="w-5 h-5" />
         )}
       </button>
       <div className="absolute top-full right-1/2 translate-x-1/2 mt-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
