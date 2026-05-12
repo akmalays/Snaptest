@@ -95,3 +95,4 @@ export function Badge({
     </span>
   );
 }
+export * from './Select';

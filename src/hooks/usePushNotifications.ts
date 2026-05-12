@@ -33,7 +33,10 @@ export function usePushNotifications(userId: string | undefined) {
     try {
       const permission = await Notification.requestPermission();
       setPermission(permission);
-      if (permission !== 'granted') return;
+      if (permission !== 'granted') {
+        alert('Notification permission denied by user.');
+        return;
+      }
 
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
@@ -42,14 +45,21 @@ export function usePushNotifications(userId: string | undefined) {
       });
 
       // Save subscription to Supabase
-      await supabase.from('push_subscriptions').upsert({
+      const { error } = await supabase.from('push_subscriptions').upsert({
         user_id: userId,
         subscription: sub.toJSON(),
       }, { onConflict: 'user_id' });
 
+      if (error) {
+        console.error('Supabase UPSERT Error:', error);
+        alert('Gagal menyimpan subscription ke database: ' + error.message);
+        throw error;
+      }
+
       setIsSubscribed(true);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Push subscription failed:', err);
+      alert('Gagal mengaktifkan push: ' + err.message);
     } finally {
       setIsLoading(false);
     }

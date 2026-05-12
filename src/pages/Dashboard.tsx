@@ -22,7 +22,8 @@ import {
   Library,
   Building2,
   Menu,
-  X
+  X,
+  BellRing
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -30,6 +31,7 @@ import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { NotificationBell, NotificationPanel } from '../components/notification/NotificationPanel';
 import { useNotifications } from '../hooks/useNotifications';
 import { PushNotificationToggle } from '../components/PushNotificationToggle';
+import { PushAdmin } from './PushAdmin';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -63,11 +65,26 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         { id: 'modules', label: 'Modules', icon: Library },
         { id: 'test', label: 'Start Test', icon: PlayCircle },
         { id: 'results', label: 'Scores', icon: BarChart3 },
+        { id: 'push-admin', label: 'Broadcast', icon: BellRing },
         { id: 'settings', label: 'Settings', icon: Settings },
       ]
     : [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'test', label: 'Start Test', icon: PlayCircle },
+        { id: 'modules', label: 'Modules', icon: Library },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ];
+
+  const mobileMenu = currentUser.role === 'admin'
+    ? [
+        { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
+        { id: 'library', label: 'Files', icon: FolderOpen },
+        { id: 'push-admin', label: 'Broadcast', icon: BellRing },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ]
+    : [
+        { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
+        { id: 'test', label: 'Test', icon: PlayCircle },
         { id: 'modules', label: 'Modules', icon: Library },
         { id: 'settings', label: 'Settings', icon: Settings },
       ];
@@ -100,7 +117,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             </button>
           </div>
 
-          <nav className="space-y-1.5">
+          <nav className="space-y-1.5 hidden md:block">
             {menuItems.map((item) => (
               <button
                 key={item.id}
@@ -115,9 +132,26 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
               </button>
             ))}
           </nav>
+          
+          <div className="md:hidden space-y-1.5 mt-4">
+             <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest px-4 mb-2">All Modules</p>
+             {menuItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full nav-item font-medium text-sm ${activeTab === item.id ? 'nav-item-active' : ''}`}
+              >
+                <item.icon className={`w-5 h-5 transition-transform duration-300 ${activeTab === item.id ? 'scale-110' : 'group-hover:scale-110'}`} />
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="p-4 border-t border-[var(--color-border)] mt-auto">
+        <div className="p-4 border-t border-[var(--color-border)] mt-auto hidden md:block">
           <div className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5">
             <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-xs font-bold text-white border border-white/10">
               {currentUser.name.charAt(0)}
@@ -153,7 +187,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       />
 
       {/* Main Content */}
-      <main className="flex-1 md:ml-64 flex flex-col min-h-screen w-full">
+      <main className="flex-1 md:ml-64 flex flex-col min-h-screen w-full relative">
         {/* Header */}
         <header className="h-16 border-b border-[var(--color-border)] flex items-center justify-between px-4 md:px-8 sticky top-0 bg-[var(--color-bg-deep)]/80 backdrop-blur-md z-40">
           <div className="flex items-center gap-3">
@@ -200,7 +234,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
         </header>
 
         {/* Content Area */}
-        <div className="flex-1 p-8 space-y-8 max-w-7xl">
+        <div className="flex-1 p-4 md:p-8 space-y-8 max-w-7xl pb-24 md:pb-8 w-full mx-auto">
           {activeTab === 'dashboard' ? (
             currentUser.role === 'admin' ? (
               <AdminDashboard store={store} onNavigate={setActiveTab} />
@@ -217,6 +251,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             <ModulesPage store={store} />
           ) : activeTab === 'test' ? (
             <StudentTest store={store} />
+          ) : activeTab === 'push-admin' ? (
+            <PushAdmin store={store} />
           ) : activeTab === 'settings' ? (
             <SettingsPage store={store} />
           ) : (
@@ -238,6 +274,33 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           )}
         </div>
       </main>
+
+      {/* Mobile Bottom Navbar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--color-bg-deep)]/90 backdrop-blur-xl border-t border-white/5 z-40 pb-safe pt-2 px-2 shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+        <div className="flex items-center justify-around pb-2">
+          {mobileMenu.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center w-16 py-1 transition-all ${
+                  isActive 
+                    ? 'text-[var(--color-accent-blue)] scale-110' 
+                    : 'text-white/40 hover:text-white/70'
+                }`}
+              >
+                <div className={`relative p-1.5 rounded-xl mb-1 ${isActive ? 'bg-[var(--color-accent-blue)]/10' : ''}`}>
+                  <item.icon className="w-5 h-5" />
+                </div>
+                <span className={`text-[9px] font-bold tracking-wide ${isActive ? 'opacity-100' : 'opacity-70'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }
