@@ -135,16 +135,21 @@ interface NotificationBellProps {
 
 export function NotificationBell({ unreadCount, onClick, isOpen }: NotificationBellProps) {
   return (
-    <button
-      onClick={onClick}
-      className={`relative p-2 transition-colors rounded-xl ${isOpen ? 'text-white bg-white/10' : 'text-[var(--color-text-dim)] hover:text-white hover:bg-white/5'}`}
-    >
-      <Bell className="w-5 h-5" />
-      {unreadCount > 0 && (
-        <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[var(--color-accent-blue)] rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/40 animate-in zoom-in duration-200">
-          {unreadCount > 9 ? '9+' : unreadCount}
-        </span>
-      )}
-    </button>
+    <div className="relative group/tooltip flex">
+      <button
+        onClick={onClick}
+        className={`relative p-2 transition-colors rounded-xl ${isOpen ? 'text-white bg-white/10' : 'text-[var(--color-text-dim)] hover:text-white hover:bg-white/5'}`}
+      >
+        <Bell className="w-5 h-5" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[var(--color-accent-blue)] rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/40 animate-in zoom-in duration-200">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
+        )}
+      </button>
+      <div className="absolute top-full right-1/2 translate-x-1/2 mt-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
+        Notifications
+      </div>
+    </div>
   );
 }

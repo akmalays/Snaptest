@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "lib": ["deno.window"],
+    "strict": true
+  },
+  "imports": {
+    "npm:web-push@3.6.7": "npm:web-push@3.6.7",
+    "npm:@supabase/supabase-js@2": "npm:@supabase/supabase-js@2"
+  }
+}
