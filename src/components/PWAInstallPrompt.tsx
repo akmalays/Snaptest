@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Download, X, Smartphone } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -12,7 +12,6 @@ export function PWAInstallPrompt() {
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    // Check if already installed
     if (window.matchMedia('(display-mode: standalone)').matches) {
       setIsInstalled(true);
       return;
@@ -21,7 +20,6 @@ export function PWAInstallPrompt() {
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      // Show banner after 3s delay so it doesn't feel intrusive
       setTimeout(() => setShowBanner(true), 3000);
     };
 
@@ -47,38 +45,36 @@ export function PWAInstallPrompt() {
   if (isInstalled || !showBanner || !deferredPrompt) return null;
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 fade-in duration-500">
-      <div className="bg-[#1e293b] border border-[var(--color-accent-blue)]/30 rounded-2xl p-4 shadow-2xl shadow-black/50 backdrop-blur-xl">
-        <div className="flex items-start gap-4">
-          <div className="w-11 h-11 bg-[var(--color-accent-blue)]/10 border border-[var(--color-accent-blue)]/20 rounded-xl flex items-center justify-center shrink-0">
-            <Smartphone className="w-5 h-5 text-[var(--color-accent-blue)]" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-white">Install Snaptest</p>
-            <p className="text-xs text-white/50 mt-0.5 leading-relaxed">
-              Pasang ke layar utama untuk akses lebih cepat tanpa buka browser.
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm fade-in">
+      <div className="bg-[var(--color-surface-2)] border border-[var(--color-border-strong)] rounded-lg p-4 shadow-2xl">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <p className="text-sm font-semibold text-[var(--color-text)]">Install Snaptest</p>
+            <p className="text-xs text-[var(--color-text-muted)] mt-0.5 leading-relaxed">
+              Pasang ke layar utama untuk akses cepat tanpa buka browser.
             </p>
-            <div className="flex items-center gap-2 mt-3">
-              <button
-                onClick={handleInstall}
-                className="flex items-center gap-1.5 px-4 py-2 bg-[var(--color-accent-blue)] hover:bg-[var(--color-accent-blue)]/90 text-white text-xs font-bold rounded-lg transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Install
-              </button>
-              <button
-                onClick={() => setShowBanner(false)}
-                className="px-3 py-2 text-xs font-semibold text-white/40 hover:text-white transition-colors"
-              >
-                Nanti saja
-              </button>
-            </div>
           </div>
           <button
             onClick={() => setShowBanner(false)}
-            className="p-1 text-white/20 hover:text-white transition-colors shrink-0"
+            className="p-1 -mt-1 -mr-1 text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
+            aria-label="Dismiss"
           >
             <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleInstall}
+            className="inline-flex items-center gap-1.5 h-8 px-3 bg-[var(--color-accent)] hover:bg-zinc-200 text-[var(--color-accent-fg)] text-xs font-medium rounded-md transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Install
+          </button>
+          <button
+            onClick={() => setShowBanner(false)}
+            className="h-8 px-3 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+          >
+            Nanti saja
           </button>
         </div>
       </div>

@@ -1,20 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
-import { Button, Card, Badge } from '../components/ui';
-import { 
-  Timer, 
-  ChevronLeft, 
-  ChevronRight, 
-  CheckCircle2, 
+import { Button, Badge } from '../components/ui';
+import {
+  ChevronLeft,
+  ChevronRight,
   X,
-  Play,
-  Award,
   Clock,
-  Layout,
-  AlertCircle
+  AlertCircle,
+  Loader2,
+  Check,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { supabase } from '../lib/supabase';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 
@@ -23,7 +20,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const [testStarted, setTestStarted] = useState(false);
   const [testCompleted, setTestCompleted] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [answers, setAnswers] = useState<Record<string, number | string>>({});
   const [timeLeft, setTimeLeft] = useState(activeTest?.durationSeconds || 0);
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
   const [hasTaken, setHasTaken] = useState(false);
@@ -38,17 +35,13 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   }, [activeTest, store.currentUser]);
 
   const checkAttemptStatus = async () => {
-    // If user is Admin, they don't need to check attempt status
     if (store.currentUser?.role === 'admin') {
       setCheckingStatus(false);
       return;
     }
 
     if (!activeTest || !store.currentUser) {
-      if (activeTest && !store.currentUser) {
-        // Wait for user to be available
-        return;
-      }
+      if (activeTest && !store.currentUser) return;
       setCheckingStatus(false);
       return;
     }
@@ -65,7 +58,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
       if (error) throw error;
       setHasTaken(!!data);
     } catch (err) {
-      console.error("Status check failed:", err);
+      console.error('Status check failed:', err);
     } finally {
       setCheckingStatus(false);
     }
@@ -74,28 +67,26 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const handleFinishTest = useCallback(async () => {
     if (!activeTest || !store.currentUser) return;
 
-    // Calculate MCQ Score
-    const mcqs = activeTest.questions.filter(q => q.type === 'multiple-choice');
-    const correctMcqs = mcqs.reduce((acc, q) => {
-      return acc + (answers[q.id] === q.correctAnswerIndex ? 1 : 0);
-    }, 0);
+    const mcqs = activeTest.questions.filter((q) => q.type === 'multiple-choice');
+    const correctMcqs = mcqs.reduce(
+      (acc, q) => acc + (answers[q.id] === q.correctAnswerIndex ? 1 : 0),
+      0,
+    );
 
-    const hasEssay = activeTest.questions.some(q => q.type === 'essay');
+    const hasEssay = activeTest.questions.some((q) => q.type === 'essay');
     const initialScore = mcqs.length > 0 ? Math.round((correctMcqs / mcqs.length) * 100) : 0;
 
     try {
-      const { error } = await supabase
-        .from('attempts')
-        .insert({
-          student_id: store.currentUser.id,
-          quiz_id: activeTest.id,
-          score: initialScore,
-          total_questions: activeTest.questions.length,
-          correct_answers: correctMcqs,
-          answers: answers,
-          status: hasEssay ? 'pending' : 'graded',
-          completed_at: new Date().toISOString()
-        });
+      const { error } = await supabase.from('attempts').insert({
+        student_id: store.currentUser.id,
+        quiz_id: activeTest.id,
+        score: initialScore,
+        total_questions: activeTest.questions.length,
+        correct_answers: correctMcqs,
+        answers: answers,
+        status: hasEssay ? 'pending' : 'graded',
+        completed_at: new Date().toISOString(),
+      });
 
       if (error) throw error;
 
@@ -103,24 +94,24 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
       setTestStarted(false);
       toast({
         type: 'success',
-        title: 'Test Submitted',
-        description: 'Your responses have been recorded successfully.'
+        title: 'Submitted',
+        description: 'Your answers have been recorded.',
       });
     } catch (err: any) {
       toast({
         type: 'error',
-        title: 'Submission Failed',
-        description: err.message
+        title: 'Submission failed',
+        description: err.message,
       });
     }
   }, [activeTest, store.currentUser, answers, toast]);
 
-  // Timer Logic
+  // Timer
   useEffect(() => {
     let interval: any;
     if (testStarted && timeLeft > 0) {
       interval = setInterval(() => {
-        setTimeLeft(prev => prev - 1);
+        setTimeLeft((prev) => prev - 1);
       }, 1000);
     } else if (timeLeft === 0 && testStarted) {
       handleFinishTest();
@@ -134,330 +125,431 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  // ─── State 1: verifying ─────────────────────────────────────
   if (checkingStatus) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 animate-pulse">
-        <div className="w-12 h-12 border-4 border-[var(--color-accent-blue)]/20 border-t-[var(--color-accent-blue)] rounded-full animate-spin" />
-        <p className="text-[var(--color-text-secondary)]">Verifying Status...</p>
+      <div className="flex flex-col items-center justify-center py-24 gap-3">
+        <Loader2 className="w-4 h-4 text-[var(--color-text-muted)] animate-spin" />
+        <p className="text-sm text-[var(--color-text-muted)]">Checking status…</p>
       </div>
     );
   }
 
+  // ─── State 2: no active test ────────────────────────────────
   if (!activeTest) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4 animate-in fade-in zoom-in duration-500">
-        <div className="relative mb-8">
-          <div className="absolute inset-0 bg-[var(--color-accent-blue)]/20 blur-3xl rounded-full" />
-          <div className="relative w-24 h-24 bg-white/5 rounded-full flex items-center justify-center border border-white/10 shadow-2xl">
-            <Clock className="w-10 h-10 text-[var(--color-text-dim)]" />
-          </div>
-        </div>
-        <h2 className="text-3xl font-black text-white mb-4 tracking-tight">No Active Assessment</h2>
-        <p className="text-[var(--color-text-secondary)] max-w-sm mx-auto leading-relaxed">
-          Please contact your administrator to deploy a test. No evaluations are currently active for your school.
+      <div className="max-w-md mx-auto py-16 text-center fade-in">
+        <Clock className="w-5 h-5 text-[var(--color-text-subtle)] mx-auto mb-4" />
+        <h2 className="text-base font-semibold text-[var(--color-text)] mb-2">
+          No active test
+        </h2>
+        <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+          Your teacher hasn&apos;t started a test yet. Check back later or contact them
+          directly.
         </p>
       </div>
     );
   }
 
   const currentQuestion = activeTest.questions[currentQuestionIndex];
-  const progress = ((currentQuestionIndex + 1) / activeTest.questions.length) * 100;
 
+  // ─── State 3: already submitted ─────────────────────────────
   if (hasTaken && !testCompleted) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 animate-in fade-in zoom-in duration-500">
-        <div className="w-24 h-24 bg-amber-500/10 rounded-full flex items-center justify-center border border-amber-500/20 shadow-[0_0_50px_rgba(245,158,11,0.2)]">
-          <AlertCircle className="w-12 h-12 text-amber-500" />
-        </div>
-        <div className="max-w-md">
-          <h2 className="text-3xl font-bold text-white mb-4">Assessment Finalized</h2>
-          <p className="text-[var(--color-text-secondary)] leading-relaxed">
-            You have already submitted your responses for "{activeTest.title}". 
-            Multiple attempts are not permitted for this evaluation.
-          </p>
-          <p className="text-xs text-white/20 mt-6 italic">
-            Contact your administrator if you believe this is an error or if you need to retake the test.
+      <div className="max-w-md mx-auto py-16 fade-in">
+        <div className="surface p-6 space-y-3">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-4 h-4 text-[var(--color-warning)] mt-0.5 shrink-0" />
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--color-text)]">
+                Already submitted
+              </h2>
+              <p className="text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                You&apos;ve completed &ldquo;{activeTest.title}&rdquo;. Multiple attempts
+                aren&apos;t allowed.
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-[var(--color-text-dim)] pl-7">
+            Contact your teacher if you need to retake.
           </p>
         </div>
       </div>
     );
   }
 
+  // ─── State 4: completed ─────────────────────────────────────
   if (testCompleted) {
-    const mcqQuestions = activeTest.questions.filter(q => q.type === 'multiple-choice');
-    const essayQuestions = activeTest.questions.filter(q => q.type === 'essay');
-    const correctCount = mcqQuestions.filter(q => answers[q.id] === q.correctAnswerIndex).length;
-    const essaysSubmitted = essayQuestions.filter(q => !!answers[q.id]).length;
+    const mcqQuestions = activeTest.questions.filter((q) => q.type === 'multiple-choice');
+    const essayQuestions = activeTest.questions.filter((q) => q.type === 'essay');
+    const correctCount = mcqQuestions.filter(
+      (q) => answers[q.id] === q.correctAnswerIndex,
+    ).length;
+    const essaysSubmitted = essayQuestions.filter((q) => !!answers[q.id]).length;
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 animate-in fade-in zoom-in duration-500">
-        <div className="w-24 h-24 bg-emerald-500/10 rounded-full flex items-center justify-center border border-emerald-500/20 shadow-[0_0_50px_rgba(16,185,129,0.2)]">
-          <Award className="w-12 h-12 text-emerald-500" />
+      <div className="max-w-md mx-auto py-16 fade-in space-y-6">
+        <div className="text-center space-y-2">
+          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[var(--color-success)]/10 border border-[var(--color-success)]/30 mb-2">
+            <Check className="w-4 h-4 text-[var(--color-success)]" />
+          </div>
+          <h2 className="text-lg font-semibold text-[var(--color-text)]">Submitted</h2>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            &ldquo;{activeTest.title}&rdquo;
+          </p>
         </div>
-        <div>
-          <h2 className="text-3xl font-bold text-white mb-2">Test Completed!</h2>
-          <p className="text-[var(--color-text-secondary)]">You've finished the "{activeTest.title}" assessment.</p>
+
+        <div className="surface flat overflow-hidden divide-y divide-[var(--color-border)]">
+          {mcqQuestions.length > 0 && (
+            <div className="row">
+              <span className="flex-1 text-sm text-[var(--color-text-muted)]">
+                MCQ score
+              </span>
+              <span className="text-sm font-medium text-[var(--color-text)] tabular-nums">
+                {Math.round((correctCount / mcqQuestions.length) * 100)}%
+              </span>
+            </div>
+          )}
+          {mcqQuestions.length > 0 && (
+            <div className="row">
+              <span className="flex-1 text-sm text-[var(--color-text-muted)]">
+                Correct MCQs
+              </span>
+              <span className="text-sm font-medium text-[var(--color-text)] tabular-nums">
+                {correctCount} / {mcqQuestions.length}
+              </span>
+            </div>
+          )}
+          {essayQuestions.length > 0 && (
+            <div className="row">
+              <span className="flex-1 text-sm text-[var(--color-text-muted)]">
+                Essays sent
+              </span>
+              <span className="text-sm font-medium text-[var(--color-text)] tabular-nums">
+                {essaysSubmitted} / {essayQuestions.length}
+              </span>
+            </div>
+          )}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full max-w-2xl">
-          <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-dim)] mb-1">MCQ Score</p>
-            <p className="text-2xl font-bold text-white">
-              {mcqQuestions.length > 0 ? Math.round((correctCount / mcqQuestions.length) * 100) : 100}%
-            </p>
-          </Card>
-          <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-xs font-semibold text-[var(--color-text-dim)] mb-1">Correct MCQs</p>
-            <p className="text-2xl font-bold text-emerald-400">{correctCount} / {mcqQuestions.length}</p>
-          </Card>
-          <Card className="p-6 border-white/5 bg-white/[0.02]">
-            <p className="text-xs font-semibold text-[var(--color-text-dim)] mb-1">Essays Sent</p>
-            <p className="text-2xl font-bold text-blue-400">{essaysSubmitted} / {essayQuestions.length}</p>
-          </Card>
-        </div>
+
         {essayQuestions.length > 0 && (
-          <p className="text-xs text-amber-400/80 italic">Note: Essay responses have been saved and are pending manual review.</p>
+          <p className="text-xs text-[var(--color-text-dim)] text-center">
+            Essay answers are pending teacher review.
+          </p>
         )}
-        <Button onClick={() => store.setActiveTest(null)} variant="secondary">
-          Back to Dashboard
+
+        <Button
+          onClick={() => store.setActiveTest(null)}
+          variant="secondary"
+          className="w-full"
+        >
+          Back to dashboard
         </Button>
       </div>
     );
   }
 
+  // ─── State 5: pre-test (start screen) ───────────────────────
   if (!testStarted) {
+    const minutes = Math.round(activeTest.durationSeconds / 60);
+
     return (
-      <div className="max-w-2xl mx-auto space-y-8 py-10 px-2 animate-in fade-in slide-in-from-bottom-4 duration-700">
-        <div className="text-center space-y-4">
-          <div className="w-16 h-16 bg-[var(--color-accent-blue)]/10 rounded-2xl flex items-center justify-center mx-auto border border-[var(--color-accent-blue)]/20">
-            <Layout className="w-8 h-8 text-[var(--color-accent-blue)]" />
-          </div>
-          <h1 className="text-xl md:text-3xl font-bold text-white break-words px-2">{activeTest.title}</h1>
-          <p className="text-[var(--color-text-secondary)]">Ready to begin your evaluation?</p>
+      <div className="max-w-xl mx-auto py-8 fade-in space-y-6">
+        <div>
+          <p className="text-xs text-[var(--color-text-dim)] mb-1.5">Active test</p>
+          <h1 className="text-xl font-semibold text-[var(--color-text)] tracking-tight">
+            {activeTest.title}
+          </h1>
         </div>
 
-        <Card className="p-5 md:p-8 border-white/5 bg-white/[0.02] space-y-6">
-          <div className="grid grid-cols-2 gap-6">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-[var(--color-text-dim)]">Total Questions</p>
-              <div className="flex items-center gap-2 text-white font-semibold">
-                <Layout className="w-4 h-4 text-[var(--color-accent-blue)]" />
-                {activeTest.questions.length} Items
-              </div>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-[var(--color-text-dim)]">Time Limit</p>
-              <div className="flex items-center gap-2 text-white font-semibold">
-                <Clock className="w-4 h-4 text-amber-400" />
-                {activeTest.durationSeconds / 60} Minutes
-              </div>
+        <div className="surface flat overflow-hidden divide-y divide-[var(--color-border)]">
+          <div className="row">
+            <span className="flex-1 text-sm text-[var(--color-text-muted)]">Questions</span>
+            <span className="text-sm text-[var(--color-text)] tabular-nums">
+              {activeTest.questions.length}
+            </span>
+          </div>
+          <div className="row">
+            <span className="flex-1 text-sm text-[var(--color-text-muted)]">Time limit</span>
+            <span className="text-sm text-[var(--color-text)] tabular-nums">
+              {minutes} {minutes === 1 ? 'minute' : 'minutes'}
+            </span>
+          </div>
+        </div>
+
+        {activeTest.rules && (
+          <div>
+            <p className="text-xs text-[var(--color-text-dim)] mb-2">Rules</p>
+            <div className="surface p-4">
+              <p className="text-sm text-[var(--color-text-muted)] leading-relaxed whitespace-pre-line">
+                {activeTest.rules}
+              </p>
             </div>
           </div>
+        )}
 
-          <div className="p-6 rounded-xl bg-amber-500/5 border border-amber-500/10 space-y-3">
-            <p className="text-xs font-semibold text-amber-500">Instructions & Rules</p>
-            <p className="text-xs text-amber-200/80 leading-relaxed whitespace-pre-line">
-              {activeTest.rules || "No specific rules provided. Good luck!"}
-            </p>
-          </div>
-
-          {checkingStatus ? (
-            <Button className="w-full py-6 text-lg bg-white/5 text-white/20 border-white/10" disabled>
-              Verifying Status...
-            </Button>
-          ) : hasTaken ? (
-            <Button className="w-full py-6 text-lg bg-white/5 text-white/20 border-white/10 cursor-not-allowed" disabled>
-              Assessment Submitted
+        <div className="pt-2 space-y-2">
+          {hasTaken ? (
+            <Button className="w-full" disabled size="lg">
+              Already submitted
             </Button>
           ) : (
-            <Button className="w-full py-6 text-lg shadow-[0_0_30px_rgba(59,130,246,0.2)]" onClick={() => setTestStarted(true)}>
-              Start Assessment
+            <Button
+              className="w-full"
+              size="lg"
+              onClick={() => setTestStarted(true)}
+            >
+              Start test
             </Button>
           )}
-        </Card>
+          <p className="text-xs text-[var(--color-text-dim)] text-center">
+            The timer starts immediately when you begin.
+          </p>
+        </div>
       </div>
     );
   }
 
+  // ─── State 6: in progress ───────────────────────────────────
+  const totalQuestions = activeTest.questions.length;
+  const answeredCount = Object.keys(answers).filter((k) => {
+    const v = answers[k];
+    return v !== undefined && v !== null && v !== '';
+  }).length;
+  const isLast = currentQuestionIndex === totalQuestions - 1;
+  const isLowTime = timeLeft < 60;
+
   return (
-    <div className="fixed inset-0 bg-[#0f172a] z-[100] flex flex-col font-sans overflow-hidden">
+    <div className="fixed inset-0 bg-[var(--color-bg)] z-[100] flex flex-col">
       {/* Header */}
-      <header className="h-20 border-b border-white/5 flex items-center justify-between px-10 bg-[#0f172a] flex-shrink-0">
-        <button 
-          className="flex items-center gap-2 text-[var(--color-text-dim)] hover:text-white transition-colors" 
+      <header className="h-14 border-b border-[var(--color-border)] flex items-center justify-between px-4 md:px-6 shrink-0">
+        <button
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
           onClick={() => setIsExitModalOpen(true)}
         >
-          <X className="w-5 h-5" />
-          <span className="text-sm font-medium">Exit Quiz</span>
+          <X className="w-4 h-4" />
+          Exit
         </button>
-        
-        <h2 className="text-lg font-bold text-white tracking-tight truncate max-w-[40%]">{activeTest.title}</h2>
 
-        <div className="flex items-center gap-3 bg-white/5 px-4 py-2 rounded-xl border border-white/10 shadow-lg">
-          <Timer className={`w-5 h-5 ${timeLeft < 60 ? 'text-red-500 animate-pulse' : 'text-amber-400'}`} />
-          <span className={`font-mono font-bold text-lg ${timeLeft < 60 ? 'text-red-400' : 'text-white'}`}>
-            {formatTime(timeLeft)}
-          </span>
+        <div className="hidden md:flex items-center gap-2 min-w-0 max-w-md">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--color-text)] shrink-0" />
+          <p className="text-sm font-medium text-[var(--color-text)] truncate">
+            {activeTest.title}
+          </p>
+        </div>
+
+        <div
+          className={`flex items-center gap-2 px-3 h-9 rounded-md border tabular-nums ${
+            isLowTime
+              ? 'border-[var(--color-danger)]/40 text-[var(--color-danger)]'
+              : 'border-[var(--color-border)] text-[var(--color-text)]'
+          }`}
+        >
+          <Clock className={`w-3.5 h-3.5 ${isLowTime ? 'animate-pulse' : ''}`} />
+          <span className="font-mono text-sm font-semibold">{formatTime(timeLeft)}</span>
         </div>
       </header>
 
-      {/* Rules Marquee */}
-      {activeTest.rules && (
-        <div className="h-8 bg-amber-500/5 border-b border-amber-500/10 flex items-center overflow-hidden whitespace-nowrap">
-          <motion.div 
-            initial={{ x: "100%" }}
-            animate={{ x: "-100%" }}
-            transition={{ 
-              repeat: Infinity, 
-              duration: 30, 
-              ease: "linear" 
-            }}
-            className="flex items-center gap-8 text-[10px] font-bold uppercase tracking-widest text-amber-400/80"
-          >
-            <span>Important Rules: {activeTest.rules.replace(/\n/g, ' • ')}</span>
-            <span>Important Rules: {activeTest.rules.replace(/\n/g, ' • ')}</span>
-            <span>Important Rules: {activeTest.rules.replace(/\n/g, ' • ')}</span>
-          </motion.div>
-        </div>
-      )}
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col items-center justify-center p-8 overflow-y-auto">
-        <div className="w-full max-w-4xl space-y-12">
-          {/* Progress */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs font-mono tracking-widest text-[var(--color-text-dim)]">
-              <span>Question {currentQuestionIndex + 1} of {activeTest.questions.length}</span>
-              <span>{Math.round(progress)}%</span>
-            </div>
-            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-              <motion.div 
-                className="h-full bg-[var(--color-accent-blue)] shadow-[0_0_15px_rgba(59,130,246,0.5)]"
-                initial={{ width: 0 }}
-                animate={{ width: `${progress}%` }}
-              />
+      {/* Body */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Question palette (desktop) */}
+        <aside className="hidden lg:flex w-56 border-r border-[var(--color-border)] flex-col">
+          <div className="px-4 py-3 border-b border-[var(--color-border)]">
+            <p className="text-xs text-[var(--color-text-dim)]">Progress</p>
+            <p className="text-sm font-medium text-[var(--color-text)] tabular-nums mt-0.5">
+              {answeredCount}/{totalQuestions} answered
+            </p>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3">
+            <div className="grid grid-cols-5 gap-1.5">
+              {activeTest.questions.map((q, idx) => {
+                const isCurrent = idx === currentQuestionIndex;
+                const isAnswered =
+                  answers[q.id] !== undefined &&
+                  answers[q.id] !== null &&
+                  answers[q.id] !== '';
+                return (
+                  <button
+                    key={q.id}
+                    onClick={() => setCurrentQuestionIndex(idx)}
+                    className={`h-8 rounded-md text-xs font-medium tabular-nums transition-colors border ${
+                      isCurrent
+                        ? 'bg-[var(--color-text)] text-[var(--color-bg)] border-[var(--color-text)]'
+                        : isAnswered
+                        ? 'bg-[var(--color-surface-2)] text-[var(--color-text)] border-[var(--color-border-strong)]'
+                        : 'bg-transparent text-[var(--color-text-muted)] border-[var(--color-border)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </aside>
 
-          {/* Question Text */}
-          <div className="space-y-10">
-            <div className="space-y-6">
-              <h1 className="text-3xl font-bold text-white leading-tight">
+        {/* Question area */}
+        <main className="flex-1 overflow-y-auto">
+          <div className="max-w-2xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-8">
+            {/* Mobile progress */}
+            <div className="lg:hidden flex items-center justify-between text-xs text-[var(--color-text-dim)] tabular-nums">
+              <span>
+                Question {currentQuestionIndex + 1} of {totalQuestions}
+              </span>
+              <span>{answeredCount} answered</span>
+            </div>
+
+            <div className="hidden lg:flex items-center gap-2 text-xs text-[var(--color-text-dim)] tabular-nums">
+              <span className="font-mono">
+                {String(currentQuestionIndex + 1).padStart(2, '0')}
+              </span>
+              <span>/</span>
+              <span className="font-mono">
+                {String(totalQuestions).padStart(2, '0')}
+              </span>
+            </div>
+
+            {/* Question */}
+            <div className="space-y-5">
+              <h1 className="text-xl md:text-2xl font-semibold text-[var(--color-text)] tracking-tight leading-snug">
                 {currentQuestion.text}
               </h1>
+
               {currentQuestion.imageUrl && (
-                <div className="w-full max-h-[400px] rounded-3xl overflow-hidden border border-white/10 bg-white/5 animate-in fade-in zoom-in duration-700">
-                  <img 
-                    src={currentQuestion.imageUrl} 
-                    alt="Question visual aid" 
+                <div className="rounded-md overflow-hidden border border-[var(--color-border)] bg-[var(--color-surface-1)] max-h-96">
+                  <img
+                    src={currentQuestion.imageUrl}
+                    alt="Question"
                     className="w-full h-full object-contain"
                   />
                 </div>
               )}
             </div>
 
-            {/* Options or Essay Input */}
+            {/* Answer area */}
             {currentQuestion.type === 'multiple-choice' ? (
-              <div className="grid grid-cols-1 gap-4">
+              <div className="space-y-2">
                 {currentQuestion.options?.map((option, idx) => {
                   const isSelected = answers[currentQuestion.id] === idx;
                   const letter = String.fromCharCode(65 + idx);
                   return (
                     <button
                       key={idx}
-                      onClick={() => setAnswers({ ...answers, [currentQuestion.id]: idx })}
-                      className={`group flex items-center gap-5 p-6 rounded-2xl border transition-all text-left ${
-                        isSelected 
-                          ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/10 shadow-[0_0_20px_rgba(59,130,246,0.15)]' 
-                          : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/10'
+                      onClick={() =>
+                        setAnswers({ ...answers, [currentQuestion.id]: idx })
+                      }
+                      className={`w-full text-left px-4 py-3 rounded-md border transition-colors flex items-start gap-3 ${
+                        isSelected
+                          ? 'border-[var(--color-text)] bg-[var(--color-surface-2)]'
+                          : 'border-[var(--color-border)] bg-[var(--color-surface-1)] hover:border-[var(--color-border-strong)]'
                       }`}
                     >
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold border flex-shrink-0 transition-colors ${
-                        isSelected 
-                          ? 'bg-[var(--color-accent-blue)] text-white border-transparent' 
-                          : 'bg-white/5 text-[var(--color-text-dim)] border-white/5 group-hover:border-white/20'
-                      }`}>
+                      <span
+                        className={`w-6 h-6 rounded-full border flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5 transition-colors ${
+                          isSelected
+                            ? 'border-[var(--color-text)] bg-[var(--color-text)] text-[var(--color-bg)]'
+                            : 'border-[var(--color-border-strong)] text-[var(--color-text-dim)]'
+                        }`}
+                      >
                         {letter}
-                      </div>
-                      <div className="flex-1 space-y-2">
-                        <span className={`block text-lg font-medium transition-colors ${isSelected ? 'text-white' : 'text-[var(--color-text-secondary)] group-hover:text-white'}`}>
+                      </span>
+                      <div className="flex-1 space-y-2 min-w-0">
+                        <span
+                          className={`block text-sm leading-relaxed ${
+                            isSelected
+                              ? 'text-[var(--color-text)]'
+                              : 'text-[var(--color-text-muted)]'
+                          }`}
+                        >
                           {option}
                         </span>
                         {currentQuestion.optionImages?.[idx] && (
-                          <div className="w-full h-32 rounded-xl overflow-hidden border border-white/10">
-                            <img src={currentQuestion.optionImages[idx]} alt={`Option ${letter}`} className="w-full h-full object-cover" />
+                          <div className="rounded overflow-hidden border border-[var(--color-border)] max-h-32">
+                            <img
+                              src={currentQuestion.optionImages[idx]}
+                              alt={`Option ${letter}`}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                         )}
                       </div>
-                      {isSelected && <CheckCircle2 className="w-6 h-6 text-[var(--color-accent-blue)] flex-shrink-0" />}
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <div className="space-y-4">
-                <p className="text-xs text-[var(--color-text-dim)] uppercase tracking-widest font-bold">Your Response</p>
-                <textarea 
-                  className="w-full h-48 p-6 rounded-2xl border border-white/5 bg-white/[0.02] text-xl text-white placeholder:text-[var(--color-text-dim)] focus:outline-none focus:ring-1 focus:ring-[var(--color-accent-blue)]/30 transition-all"
-                  placeholder="Type your essay answer here..."
-                  value={answers[currentQuestion.id] || ''}
-                  onChange={(e) => setAnswers({ ...answers, [currentQuestion.id]: e.target.value as any })}
+              <div className="space-y-2">
+                <p className="text-xs text-[var(--color-text-muted)]">Your answer</p>
+                <textarea
+                  className="w-full min-h-[200px] p-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-1)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:outline-none focus:border-[var(--color-text-muted)] focus:bg-[var(--color-surface-2)] transition-colors resize-y leading-relaxed"
+                  placeholder="Type your answer…"
+                  value={(answers[currentQuestion.id] as string) || ''}
+                  onChange={(e) =>
+                    setAnswers({
+                      ...answers,
+                      [currentQuestion.id]: e.target.value,
+                    })
+                  }
                 />
               </div>
             )}
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
 
       <ConfirmationModal
         isOpen={isExitModalOpen}
         onClose={() => setIsExitModalOpen(false)}
         onConfirm={async () => {
           setIsExitModalOpen(false);
-          
           const isAdmin = store.currentUser?.role === 'admin';
-          
           if (!isAdmin) {
-            // STUDENT EXIT: Just pause the test and return to start screen.
-            // Do NOT save any attempt — they can resume from the start screen.
             setTestStarted(false);
             setCurrentQuestionIndex(0);
           } else {
-            // ADMIN EXIT: Deactivate the test for the entire school
             store.setActiveTest(null);
           }
         }}
-        title={store.currentUser?.role === 'admin' ? "Deactivate Test?" : "Exit Test?"}
-        description={store.currentUser?.role === 'admin' 
-          ? "Are you sure you want to stop this test session for everyone?" 
-          : "Are you sure you want to exit? Your answers will NOT be submitted. You can resume from the start screen."}
-        confirmText={store.currentUser?.role === 'admin' ? "Yes, Deactivate" : "Yes, Exit"}
-        cancelText="No, Stay"
+        title={
+          store.currentUser?.role === 'admin' ? 'End test for everyone?' : 'Exit test?'
+        }
+        description={
+          store.currentUser?.role === 'admin'
+            ? 'This will deactivate the test for all students in your school.'
+            : 'Your answers won\u2019t be submitted. You can resume from the start screen.'
+        }
+        confirmText={store.currentUser?.role === 'admin' ? 'End test' : 'Exit'}
+        cancelText="Stay"
+        type="danger"
       />
 
-      {/* Footer Navigation */}
-      <footer className="h-24 border-t border-white/5 px-10 flex items-center justify-center bg-[#0f172a]">
-        <div className="w-full max-w-4xl flex items-center justify-between">
-          <Button 
-            variant="secondary" 
-            onClick={() => setCurrentQuestionIndex(prev => prev - 1)}
+      {/* Footer */}
+      <footer className="border-t border-[var(--color-border)] px-4 md:px-6 py-3 shrink-0">
+        <div className="flex items-center justify-between gap-3 max-w-2xl mx-auto">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setCurrentQuestionIndex((p) => p - 1)}
             disabled={currentQuestionIndex === 0}
-            className="px-8"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-3.5 h-3.5" />
             Previous
           </Button>
 
-          {currentQuestionIndex === activeTest.questions.length - 1 ? (
-            <Button className="px-10 bg-emerald-600 hover:bg-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)]" onClick={handleFinishTest}>
-              Submit Assessment
-            </Button>
+          <span className="lg:hidden text-xs text-[var(--color-text-dim)] tabular-nums">
+            {currentQuestionIndex + 1} / {totalQuestions}
+          </span>
+
+          {isLast ? (
+            <Button onClick={handleFinishTest}>Submit</Button>
           ) : (
-            <Button 
-              onClick={() => setCurrentQuestionIndex(prev => prev + 1)}
-              className="px-8"
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setCurrentQuestionIndex((p) => p + 1)}
             >
-              Next Question
-              <ChevronRight className="w-4 h-4" />
+              Next
+              <ChevronRight className="w-3.5 h-3.5" />
             </Button>
           )}
         </div>

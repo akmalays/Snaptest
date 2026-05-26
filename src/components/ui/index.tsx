@@ -1,98 +1,143 @@
 import React from 'react';
 
-export function Button({ 
-  className = '', 
-  variant = 'primary', 
-  size = 'default', 
-  ...props 
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { 
-  variant?: 'primary' | 'secondary' | 'danger' | 'outline', 
-  size?: 'default' | 'sm' | 'lg' 
+/*
+ * Snaptest UI primitives
+ *
+ * All components are flat, low-key dark-mode building blocks.
+ * No glow shadows, no opacity-stacked surfaces, no gradient noise.
+ * One accent (white) for primary actions, semantic colors only
+ * where they communicate real state.
+ */
+
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
+type ButtonSize = 'sm' | 'md' | 'lg';
+
+export function Button({
+  className = '',
+  variant = 'primary',
+  size = 'md',
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize | 'default';
 }) {
-  const base = 'inline-flex items-center justify-center transition-all duration-200 font-bold disabled:opacity-50 disabled:pointer-events-none rounded-lg';
-  
-  const variants = {
-    primary: 'bg-[var(--color-accent-blue)] text-white hover:bg-blue-600 shadow-[0_0_15px_rgba(59,130,246,0.3)]',
-    secondary: 'bg-white/5 text-[var(--color-text-primary)] border border-[var(--color-border-bright)] hover:bg-white/10',
-    danger: 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20',
-    outline: 'border border-[var(--color-border-bright)] text-[var(--color-text-primary)] bg-transparent hover:border-[var(--color-accent-blue)] hover:bg-[var(--color-accent-blue)]/5'
+  const sizeKey: ButtonSize = size === 'default' ? 'md' : size;
+
+  const base =
+    'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+
+  const variants: Record<ButtonVariant, string> = {
+    primary:
+      'bg-[var(--color-accent)] text-[var(--color-accent-fg)] hover:bg-zinc-200',
+    secondary:
+      'bg-[var(--color-surface-1)] text-[var(--color-text)] border border-[var(--color-border)] hover:bg-[var(--color-surface-2)] hover:border-[var(--color-border-strong)]',
+    ghost:
+      'bg-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)] hover:text-[var(--color-text)]',
+    outline:
+      'bg-transparent text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-1)]',
+    danger:
+      'bg-transparent text-[var(--color-danger)] border border-[var(--color-border)] hover:bg-[var(--color-danger)]/10 hover:border-[var(--color-danger)]/40',
   };
-  
-  const sizes = {
-    default: 'px-6 py-2.5 text-sm',
-    sm: 'px-4 py-1.5 text-xs',
-    lg: 'px-8 py-3 text-base'
+
+  const sizes: Record<ButtonSize, string> = {
+    sm: 'h-8 px-3 text-xs',
+    md: 'h-9 px-4 text-sm',
+    lg: 'h-11 px-6 text-sm',
   };
-  
+
   return (
-    <button 
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`} 
-      {...props} 
+    <button
+      className={`${base} ${variants[variant]} ${sizes[sizeKey]} ${className}`}
+      {...props}
     />
   );
 }
 
-export function Card({ 
-  className = '', 
+export function Card({
+  className = '',
   variant = 'default',
-  ...props 
-}: React.HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'feature' }) {
-  const base = 'glass-card';
-  
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'feature' | 'flat' }) {
   const variants = {
-    default: 'p-6',
-    feature: 'p-10 bg-white/[0.02] backdrop-blur-xl'
+    default: 'surface p-6',
+    feature: 'surface p-8',
+    flat: 'surface p-0',
   };
 
-  return <div className={`${base} ${variants[variant]} ${className}`} {...props} />;
+  return <div className={`${variants[variant]} ${className}`} {...props} />;
 }
 
-export function Input({ className = '', ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  className = '',
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={`input-field ${className}`} {...props} />;
+}
+
+export function Textarea({
+  className = '',
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
-    <input 
-      className={`input-field ${className}`} 
-      {...props} 
+    <textarea
+      className={`input-field min-h-[120px] resize-none leading-relaxed ${className}`}
+      {...props}
     />
   );
 }
 
-export function Label({ className = '', ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
+export function Label({
+  className = '',
+  ...props
+}: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
-    <label 
-      className={`text-sm font-bold text-white/60 mb-2 block ml-1 ${className}`} 
-      {...props} 
+    <label
+      className={`block text-xs font-medium text-[var(--color-text-muted)] mb-1.5 ${className}`}
+      {...props}
     />
   );
 }
 
-export function Textarea({ className = '', ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <textarea 
-      className={`input-field min-h-[120px] resize-none ${className}`} 
-      {...props} 
-    />
-  );
-}
+type BadgeVariant = 'default' | 'muted' | 'outline' | 'success' | 'warning' | 'danger' | 'info';
 
-export function Badge({ 
-  children, 
-  className = '', 
-  variant = 'secondary' 
-}: { 
-  children: React.ReactNode, 
-  className?: string,
-  variant?: 'secondary' | 'outline' | 'emerald'
+export function Badge({
+  children,
+  className = '',
+  variant = 'default',
+}: {
+  children: React.ReactNode;
+  className?: string;
+  /** "secondary" and "emerald" remain as legacy aliases. */
+  variant?: BadgeVariant | 'secondary' | 'emerald';
 }) {
-  const variants = {
-    secondary: 'bg-white/5 border-white/10 text-[var(--color-text-secondary)]',
-    outline: 'bg-transparent border-white/10 text-[var(--color-text-dim)]',
-    emerald: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+  // map legacy names
+  const v: BadgeVariant =
+    variant === 'secondary' ? 'muted' : variant === 'emerald' ? 'success' : (variant as BadgeVariant);
+
+  const variants: Record<BadgeVariant, string> = {
+    default:
+      'bg-[var(--color-surface-2)] text-[var(--color-text)] border border-[var(--color-border)]',
+    muted:
+      'bg-transparent text-[var(--color-text-muted)] border border-[var(--color-border)]',
+    outline:
+      'bg-transparent text-[var(--color-text-dim)] border border-[var(--color-border)]',
+    success:
+      'bg-transparent text-[var(--color-success)] border border-[var(--color-success)]/30',
+    warning:
+      'bg-transparent text-[var(--color-warning)] border border-[var(--color-warning)]/30',
+    danger:
+      'bg-transparent text-[var(--color-danger)] border border-[var(--color-danger)]/30',
+    info:
+      'bg-transparent text-[var(--color-accent-blue)] border border-[var(--color-accent-blue)]/30',
   };
 
   return (
-    <span className={`inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold leading-none border ${variants[variant]} ${className}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 h-6 px-2 rounded text-[11px] font-medium leading-none ${variants[v]} ${className}`}
+    >
       {children}
     </span>
   );
 }
+
 export * from './Select';

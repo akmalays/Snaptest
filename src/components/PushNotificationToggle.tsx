@@ -6,33 +6,31 @@ interface Props {
 }
 
 export function PushNotificationToggle({ userId }: Props) {
-  const { isSupported, permission, isSubscribed, isLoading, subscribe, unsubscribe } = usePushNotifications(userId);
+  const { isSupported, permission, isSubscribed, isLoading, subscribe, unsubscribe } =
+    usePushNotifications(userId);
 
   if (!isSupported) return null;
-  if (permission === 'denied') return null; // silently hide if blocked
+  if (permission === 'denied') return null;
 
   return (
-    <div className="relative group/tooltip flex">
-      <button
-        onClick={isSubscribed ? unsubscribe : subscribe}
-        disabled={isLoading}
-        className={`relative p-2 rounded-xl transition-all ${
-          isSubscribed
-            ? 'text-[var(--color-accent-blue)] bg-[var(--color-accent-blue)]/10 hover:bg-[var(--color-accent-blue)]/20'
-            : 'text-[var(--color-text-dim)] hover:text-white hover:bg-white/5'
-        }`}
-      >
-        {isLoading ? (
-          <Loader2 className="w-5 h-5 animate-spin" />
-        ) : isSubscribed ? (
-          <Megaphone className="w-5 h-5" />
-        ) : (
-          <MegaphoneOff className="w-5 h-5" />
-        )}
-      </button>
-      <div className="absolute top-full right-1/2 translate-x-1/2 mt-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
-        {isSubscribed ? 'Disable Push Notifications' : 'Enable Push Notifications'}
-      </div>
-    </div>
+    <button
+      onClick={isSubscribed ? unsubscribe : subscribe}
+      disabled={isLoading}
+      aria-label={isSubscribed ? 'Disable push notifications' : 'Enable push notifications'}
+      title={isSubscribed ? 'Disable push notifications' : 'Enable push notifications'}
+      className={`h-9 w-9 inline-flex items-center justify-center rounded-md transition-colors ${
+        isSubscribed
+          ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
+          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-1)]'
+      } disabled:opacity-50 disabled:cursor-not-allowed`}
+    >
+      {isLoading ? (
+        <Loader2 className="w-4 h-4 animate-spin" />
+      ) : isSubscribed ? (
+        <Megaphone className="w-4 h-4" />
+      ) : (
+        <MegaphoneOff className="w-4 h-4" />
+      )}
+    </button>
   );
 }

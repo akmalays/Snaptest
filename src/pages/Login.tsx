@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { User } from '../types';
-import { Zap, Mail, Lock, ArrowRight, Loader2, User as UserIcon, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/useToast';
+import { Button, Input, Label } from '../components/ui';
 
 interface LoginProps {
   onLogin: (user: User) => void;
@@ -22,12 +23,8 @@ export function Login({ onLogin }: LoginProps) {
   const [schoolCode, setSchoolCode] = useState('');
   const { toast } = useToast();
 
-  const slugify = (text: string) => {
-    return text
-      .toLowerCase()
-      .replace(/[^\w ]+/g, '')
-      .replace(/ +/g, '-');
-  };
+  const slugify = (text: string) =>
+    text.toLowerCase().replace(/[^\w ]+/g, '').replace(/ +/g, '-');
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,259 +36,260 @@ export function Login({ onLogin }: LoginProps) {
           email,
           password,
           options: {
-            data: { 
+            data: {
               full_name: fullName,
               role: role,
               school_name: role === 'admin' ? schoolName : null,
               school_id: role === 'student' ? schoolCode : null,
-              short_code: role === 'admin' ? shortCode : null
-            }
-          }
+              short_code: role === 'admin' ? shortCode : null,
+            },
+          },
         });
         if (error) throw error;
-        toast({ 
-          type: 'success', 
-          title: 'Account Created', 
-          description: 'Please check your email for the verification link.' 
+        toast({
+          type: 'success',
+          title: 'Account created',
+          description: 'Check your email for the verification link.',
         });
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
     } catch (error: any) {
-      toast({ type: 'error', title: 'Auth Failed', description: error.message });
+      toast({ type: 'error', title: 'Sign in failed', description: error.message });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-deep)] flex items-center justify-center p-6 relative overflow-hidden font-sans">
-      {/* Decorative background elements */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-[var(--color-accent-blue)]/5 blur-[120px] rounded-full" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-[var(--color-accent-blue)]/5 blur-[120px] rounded-full" />
-      
-      <div className="w-full max-w-md space-y-8 relative z-10">
-        <div className="glass-card p-8 md:p-10 space-y-8 border-white/5 bg-white/[0.02] backdrop-blur-xl rounded-[2rem]">
-          <div className="flex flex-col items-center text-center space-y-3">
-            <div className="w-14 h-14 bg-[var(--color-accent-blue)] rounded-2xl flex items-center justify-center mb-2 shadow-2xl shadow-[var(--color-accent-blue)]/30">
-              <Zap className="w-8 h-8 text-white fill-current" />
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white font-heading">Snaptest</h1>
-            <p className="text-[var(--color-text-secondary)] text-sm font-medium">
-              {isSignUp ? 'Create your professional account.' : 'Welcome back to your evaluation workspace.'}
+    <div className="min-h-screen bg-[var(--color-bg)] flex items-center justify-center p-4">
+      <div className="w-full max-w-[400px] space-y-8">
+        {/* Brand */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--color-text)]" />
+            <span className="text-[13px] font-semibold tracking-tight text-[var(--color-text)]">
+              Snaptest
+            </span>
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text)]">
+              {isSignUp ? 'Create an account' : 'Sign in to your account'}
+            </h1>
+            <p className="text-sm text-[var(--color-text-muted)]">
+              {isSignUp
+                ? 'Set up your school workspace or join an existing one.'
+                : 'Welcome back. Continue to your workspace.'}
             </p>
           </div>
+        </div>
 
-          <form onSubmit={handleAuth} className="space-y-6">
-            <div className="space-y-4">
-              {isSignUp && (
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-white/60 ml-1">Full Name</label>
-                  <div className="relative">
-                    <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                    <input 
-                      type="text" 
+        <form onSubmit={handleAuth} className="space-y-4">
+          {isSignUp && (
+            <div>
+              <Label htmlFor="fullname">Full name</Label>
+              <Input
+                id="fullname"
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Your name"
+              />
+            </div>
+          )}
+
+          <div>
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@school.edu"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <Label htmlFor="password" className="mb-0">
+                Password
+              </Label>
+              {!isSignUp && (
+                <button
+                  type="button"
+                  className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+                >
+                  Forgot?
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {isSignUp && (
+            <>
+              <div>
+                <Label>I am a</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <RoleOption
+                    selected={role === 'admin'}
+                    onClick={() => setRole('admin')}
+                    label="Teacher"
+                    helper="Manage a school"
+                  />
+                  <RoleOption
+                    selected={role === 'student'}
+                    onClick={() => setRole('student')}
+                    label="Student"
+                    helper="Join a school"
+                  />
+                </div>
+              </div>
+
+              {role === 'admin' ? (
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <Label htmlFor="school-name">School name</Label>
+                    <Input
+                      id="school-name"
+                      type="text"
                       required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="John Doe" 
-                      className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
+                      value={schoolName}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        setSchoolName(name);
+                        if (!isShortCodeEdited) {
+                          const slug = slugify(name);
+                          if (slug) {
+                            const suffix = Math.random().toString(36).substring(2, 6);
+                            setShortCode(`${slug}-${suffix}`);
+                          } else {
+                            setShortCode('');
+                          }
+                        }
+                      }}
+                      placeholder="SMK Negeri 1 Jakarta"
                     />
                   </div>
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-white/60 ml-1">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                  <input 
-                    type="email" 
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@institution.edu" 
-                    className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between ml-1">
-                  <label className="text-sm font-semibold text-white/60">Password</label>
-                  {!isSignUp && (
-                    <button type="button" className="text-xs font-semibold text-blue-400 hover:text-blue-300 transition-colors">
-                      Forgot password?
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                  <input 
-                    type={showPassword ? 'text' : 'password'} 
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••" 
-                    className="input-field pl-11 pr-11 bg-white/5 border-white/10 rounded-xl h-12"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-dim)] hover:text-white transition-colors"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {isSignUp && (
-              <div className="space-y-4 pt-2">
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-white/60 ml-1">I am a...</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setRole('admin')}
-                      className={`py-2.5 rounded-xl border text-sm font-bold transition-all ${
-                        role === 'admin' 
-                          ? 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)] text-white' 
-                          : 'bg-white/5 border-white/10 text-[var(--color-text-dim)] hover:bg-white/10'
-                      }`}
-                    >
-                      Teacher / Admin
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRole('student')}
-                      className={`py-2.5 rounded-xl border text-sm font-bold transition-all ${
-                        role === 'student' 
-                          ? 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)] text-white' 
-                          : 'bg-white/5 border-white/10 text-[var(--color-text-dim)] hover:bg-white/10'
-                      }`}
-                    >
-                      Student
-                    </button>
+                  <div>
+                    <Label htmlFor="short-code">School code</Label>
+                    <Input
+                      id="short-code"
+                      type="text"
+                      required
+                      value={shortCode}
+                      onChange={(e) => {
+                        setShortCode(e.target.value);
+                        setIsShortCodeEdited(true);
+                      }}
+                      placeholder="smkn-1-jakarta"
+                      className="font-mono text-sm"
+                    />
+                    <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
+                      Share this code with students so they can join.
+                    </p>
                   </div>
                 </div>
-
-                {role === 'admin' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-white/60 ml-1">School Name</label>
-                      <div className="relative">
-                        <Zap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                        <input 
-                          type="text" 
-                          required
-                          value={schoolName}
-                          onChange={(e) => {
-                            const name = e.target.value;
-                            setSchoolName(name);
-                            if (!isShortCodeEdited) {
-                              const slug = slugify(name);
-                              if (slug) {
-                                const randomSuffix = Math.random().toString(36).substring(2, 6);
-                                setShortCode(`${slug}-${randomSuffix}`);
-                              } else {
-                                setShortCode('');
-                              }
-                            }
-                          }}
-                          placeholder="SMK Negeri 1 Jakarta" 
-                          className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-white/60 ml-1">School Short Code</label>
-                      <div className="relative">
-                        <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                        <input 
-                          type="text" 
-                          required
-                          value={shortCode}
-                          onChange={(e) => {
-                            setShortCode(e.target.value);
-                            setIsShortCodeEdited(true);
-                          }}
-                          placeholder="e.g. 1-smkn1tumpang" 
-                          className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-white/60 ml-1">School Code</label>
-                    <div className="relative">
-                      <Zap className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-dim)]" />
-                      <input 
-                        type="text" 
-                        required
-                        value={schoolCode}
-                        onChange={(e) => setSchoolCode(e.target.value)}
-                        placeholder="Enter your school code" 
-                        className="input-field pl-11 bg-white/5 border-white/10 rounded-xl h-12"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <Button 
-              type="submit" 
-              className="w-full h-14 text-base font-bold rounded-2xl shadow-xl shadow-blue-500/20"
-              disabled={loading}
-            >
-              {loading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
-                <>
-                  {isSignUp ? 'Create Account' : 'Sign In'}
-                  <ArrowRight className="ml-2 w-5 h-5" />
-                </>
+                <div>
+                  <Label htmlFor="school-code">School code</Label>
+                  <Input
+                    id="school-code"
+                    type="text"
+                    required
+                    value={schoolCode}
+                    onChange={(e) => setSchoolCode(e.target.value)}
+                    placeholder="Enter the code from your teacher"
+                    className="font-mono text-sm"
+                  />
+                </div>
               )}
-            </Button>
-          </form>
+            </>
+          )}
 
-          <div className="text-center">
-            <button 
-              onClick={() => setIsSignUp(!isSignUp)}
-              className="text-sm font-semibold text-[var(--color-text-secondary)] hover:text-white transition-colors"
-            >
-              {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Sign Up"}
-            </button>
-          </div>
+          <Button type="submit" className="w-full mt-2" disabled={loading} size="lg">
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <>
+                {isSignUp ? 'Create account' : 'Sign in'}
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </Button>
+        </form>
+
+        <div className="pt-4 border-t border-[var(--color-border)] text-center">
+          <button
+            onClick={() => setIsSignUp(!isSignUp)}
+            className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+          >
+            {isSignUp ? (
+              <>
+                Already have an account?{' '}
+                <span className="text-[var(--color-text)] font-medium">Sign in</span>
+              </>
+            ) : (
+              <>
+                New to Snaptest?{' '}
+                <span className="text-[var(--color-text)] font-medium">Create an account</span>
+              </>
+            )}
+          </button>
         </div>
 
-        {/* Footer Tagline */}
-        <div className="text-center space-y-1 opacity-40">
-          <p className="text-[18px] font-bold text-white/60">
-            Your work evaluation buddy
-          </p>
-          <p className="text-[11px] font-medium text-[var(--color-text-dim)]">
-            © 2026 Snaptest Inc. All rights reserved.
-          </p>
-        </div>
+        <p className="text-xs text-[var(--color-text-subtle)] text-center">
+          © 2026 Snaptest
+        </p>
       </div>
     </div>
   );
 }
 
-function Button({ className, children, ...props }: any) {
+function RoleOption({
+  selected,
+  onClick,
+  label,
+  helper,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  label: string;
+  helper: string;
+}) {
   return (
-    <button 
-      {...props}
-      className={`btn-primary ${className}`}
+    <button
+      type="button"
+      onClick={onClick}
+      className={`text-left px-3 py-2.5 rounded-md border transition-colors ${
+        selected
+          ? 'bg-[var(--color-surface-2)] border-[var(--color-border-strong)] text-[var(--color-text)]'
+          : 'bg-[var(--color-surface-1)] border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
+      }`}
     >
-      {children}
+      <div className="text-sm font-medium leading-none">{label}</div>
+      <div className="text-xs text-[var(--color-text-dim)] mt-1">{helper}</div>
     </button>
   );
 }

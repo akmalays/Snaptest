@@ -13,14 +13,13 @@ function timeAgo(dateStr: string) {
   return `${d}d ago`;
 }
 
-const typeConfig: Record<Notification['type'], { icon: React.ElementType; color: string; bg: string }> = {
-  test_active:    { icon: PlayCircle, color: 'text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' },
-  test_inactive:  { icon: BellOff,    color: 'text-amber-400',   bg: 'bg-amber-500/10 border-amber-500/20'   },
-  graded:         { icon: Trophy,     color: 'text-[var(--color-accent-blue)]', bg: 'bg-[var(--color-accent-blue)]/10 border-[var(--color-accent-blue)]/20' },
-  new_submission: { icon: BookOpen,   color: 'text-indigo-400',  bg: 'bg-indigo-500/10 border-indigo-500/20' },
+const typeConfig: Record<Notification['type'], { icon: React.ElementType; color: string }> = {
+  test_active:    { icon: PlayCircle, color: 'text-[var(--color-success)]' },
+  test_inactive:  { icon: BellOff,    color: 'text-[var(--color-warning)]' },
+  graded:         { icon: Trophy,     color: 'text-[var(--color-text)]' },
+  new_submission: { icon: BookOpen,   color: 'text-[var(--color-text-muted)]' },
 };
 
-// ─── Notification Panel ──────────────────────────────────────
 interface NotificationPanelProps {
   notifications: Notification[];
   unreadCount: number;
@@ -30,7 +29,14 @@ interface NotificationPanelProps {
   onMarkRead: (id: string) => void;
 }
 
-export function NotificationPanel({ notifications, unreadCount, isOpen, onClose, onMarkAllRead, onMarkRead }: NotificationPanelProps) {
+export function NotificationPanel({
+  notifications,
+  unreadCount,
+  isOpen,
+  onClose,
+  onMarkAllRead,
+  onMarkRead,
+}: NotificationPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,25 +55,19 @@ export function NotificationPanel({ notifications, unreadCount, isOpen, onClose,
   return (
     <div
       ref={panelRef}
-      className="absolute right-0 top-full mt-3 w-[300px] sm:w-96 bg-[var(--color-bg-deep)] border border-white/10 rounded-2xl shadow-2xl shadow-black/50 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200 origin-top-right"
+      className="absolute right-0 top-full mt-2 w-[320px] sm:w-[380px] bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-lg shadow-2xl z-50 overflow-hidden fade-in origin-top-right"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b border-white/5">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-[var(--color-accent-blue)]/10 border border-[var(--color-accent-blue)]/20 rounded-xl flex items-center justify-center">
-            <Bell className="w-4 h-4 text-[var(--color-accent-blue)]" />
-          </div>
-          <div>
-            <p className="text-sm font-bold text-white">Notifications</p>
-            {unreadCount > 0 && (
-              <p className="text-[10px] text-[var(--color-text-dim)]">{unreadCount} unread</p>
-            )}
-          </div>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-border)]">
+        <div>
+          <p className="text-sm font-semibold text-[var(--color-text)]">Notifications</p>
+          <p className="text-xs text-[var(--color-text-dim)] mt-0.5">
+            {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
+          </p>
         </div>
         {unreadCount > 0 && (
           <button
             onClick={onMarkAllRead}
-            className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-[var(--color-accent-blue)] hover:text-white transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
+            className="flex items-center gap-1 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors px-2 py-1 rounded hover:bg-[var(--color-surface-2)]"
           >
             <CheckCheck className="w-3.5 h-3.5" />
             Mark all read
@@ -75,14 +75,11 @@ export function NotificationPanel({ notifications, unreadCount, isOpen, onClose,
         )}
       </div>
 
-      {/* List */}
-      <div className="max-h-[50vh] sm:max-h-[420px] overflow-y-auto divide-y divide-white/5">
+      <div className="max-h-[60vh] sm:max-h-[440px] overflow-y-auto">
         {notifications.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-4">
-            <div className="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center border border-white/5">
-              <Bell className="w-6 h-6 text-white/20" />
-            </div>
-            <p className="text-sm font-bold text-white/30">No notifications yet</p>
+          <div className="flex flex-col items-center justify-center py-12 gap-2 px-6">
+            <Bell className="w-5 h-5 text-[var(--color-text-subtle)]" />
+            <p className="text-sm text-[var(--color-text-dim)]">No notifications yet</p>
           </div>
         ) : (
           notifications.map((notif) => {
@@ -92,41 +89,38 @@ export function NotificationPanel({ notifications, unreadCount, isOpen, onClose,
               <button
                 key={notif.id}
                 onClick={() => onMarkRead(notif.id)}
-                className={`w-full flex items-start gap-4 px-5 py-4 text-left hover:bg-white/[0.03] transition-all ${!notif.is_read ? 'bg-white/[0.02]' : ''}`}
+                className={`w-full flex items-start gap-3 px-4 py-3 text-left border-b border-[var(--color-border)] last:border-b-0 hover:bg-[var(--color-surface-2)] transition-colors ${
+                  !notif.is_read ? 'bg-[var(--color-surface-2)]/50' : ''
+                }`}
               >
-                <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${cfg.bg}`}>
-                  <Icon className={`w-4 h-4 ${cfg.color}`} />
-                </div>
+                <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${cfg.color}`} />
                 <div className="flex-1 min-w-0">
-                  <p className={`text-sm font-bold leading-snug ${notif.is_read ? 'text-white/60' : 'text-white'}`}>
+                  <p
+                    className={`text-sm font-medium leading-snug ${
+                      notif.is_read ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text)]'
+                    }`}
+                  >
                     {notif.title}
                   </p>
-                  <p className="text-xs text-[var(--color-text-secondary)] mt-0.5 leading-relaxed">
+                  <p className="text-xs text-[var(--color-text-muted)] mt-0.5 leading-relaxed">
                     {notif.message}
                   </p>
-                  <p className="text-[10px] text-white/25 mt-1.5 font-medium">{timeAgo(notif.created_at)}</p>
+                  <p className="text-[11px] text-[var(--color-text-subtle)] mt-1.5">
+                    {timeAgo(notif.created_at)}
+                  </p>
                 </div>
                 {!notif.is_read && (
-                  <div className="w-2 h-2 rounded-full bg-[var(--color-accent-blue)] shrink-0 mt-2" />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent-blue)] shrink-0 mt-2" />
                 )}
               </button>
             );
           })
         )}
       </div>
-
-      {notifications.length > 0 && (
-        <div className="px-5 py-3 border-t border-white/5 bg-white/[0.01]">
-          <p className="text-center text-[10px] text-white/25 font-medium">
-            Showing last {notifications.length} notifications
-          </p>
-        </div>
-      )}
     </div>
   );
 }
 
-// ─── Notification Bell ───────────────────────────────────────
 interface NotificationBellProps {
   unreadCount: number;
   onClick: () => void;
@@ -135,21 +129,21 @@ interface NotificationBellProps {
 
 export function NotificationBell({ unreadCount, onClick, isOpen }: NotificationBellProps) {
   return (
-    <div className="relative group/tooltip flex">
-      <button
-        onClick={onClick}
-        className={`relative p-2 transition-colors rounded-xl ${isOpen ? 'text-white bg-white/10' : 'text-[var(--color-text-dim)] hover:text-white hover:bg-white/5'}`}
-      >
-        <Bell className="w-5 h-5" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[var(--color-accent-blue)] rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-lg shadow-[var(--color-accent-blue)]/40 animate-in zoom-in duration-200">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
-      </button>
-      <div className="absolute top-full right-1/2 translate-x-1/2 mt-2 px-2 py-1 bg-slate-800 text-[10px] text-white rounded opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/10 shadow-xl z-50">
-        Notifications
-      </div>
-    </div>
+    <button
+      onClick={onClick}
+      aria-label="Notifications"
+      className={`relative h-9 w-9 inline-flex items-center justify-center rounded-md transition-colors ${
+        isOpen
+          ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
+          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-1)]'
+      }`}
+    >
+      <Bell className="w-4 h-4" />
+      {unreadCount > 0 && (
+        <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-1 bg-[var(--color-accent-blue)] rounded-full text-[9px] font-semibold text-white flex items-center justify-center">
+          {unreadCount > 9 ? '9+' : unreadCount}
+        </span>
+      )}
+    </button>
   );
 }

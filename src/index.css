@@ -1,95 +1,284 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
+/*
+ * ─────────────────────────────────────────────────────────────
+ *  Snaptest design tokens
+ * ─────────────────────────────────────────────────────────────
+ *  Editorial dark theme. One accent. Surfaces are layered by
+ *  solid color, not opacity stacking. No decorative glows.
+ */
+
 @theme {
-  /* Colors */
-  --color-bg-deep: #0b1121;
-  --color-bg-card: #111827;
-  --color-bg-card-hover: #1e293b;
-  --color-accent-blue: #3b82f6;
-  --color-accent-blue-glow: rgba(59, 130, 246, 0.5);
-  --color-text-primary: #f8fafc;
-  --color-text-secondary: #94a3b8;
-  --color-text-dim: #64748b;
-  --color-border: #1e293b;
-  --color-border-bright: #334155;
+  /* Surfaces */
+  --color-bg: #0a0a0b;
+  --color-surface-1: #111113;
+  --color-surface-2: #18181b;
+  --color-surface-3: #1f1f23;
+
+  /* Borders */
+  --color-border: #1f1f23;
+  --color-border-strong: #2a2a2f;
+
+  /* Text */
+  --color-text: #f4f4f5;
+  --color-text-muted: #a1a1aa;
+  --color-text-dim: #71717a;
+  --color-text-subtle: #52525b;
+
+  /* Single accent — used sparingly */
+  --color-accent: #f4f4f5;          /* primary action: white */
+  --color-accent-fg: #0a0a0b;       /* foreground on accent */
+  --color-accent-blue: #3b82f6;     /* link / focus / selected */
+
+  /* Semantic — only for real feedback */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger:  #ef4444;
+
+  /* Aliases kept for backwards compatibility with existing inline tokens.
+     Do not use in new code; prefer the names above. */
+  --color-bg-deep:        var(--color-bg);
+  --color-bg-card:        var(--color-surface-1);
+  --color-bg-card-hover:  var(--color-surface-2);
+  --color-border-bright:  var(--color-border-strong);
+  --color-text-primary:   var(--color-text);
+  --color-text-secondary: var(--color-text-muted);
+  --color-accent-blue-glow: transparent;
 
   /* Typography */
   --font-sans: "Outfit", system-ui, sans-serif;
-  --font-heading: "Outfit", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-heading: "Outfit", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  /* Transitions */
+  /* Motion */
   --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Radii — keep small. Pills are reserved for badges only. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 }
 
 @layer base {
+  html, body {
+    background: var(--color-bg);
+  }
+
   body {
-    @apply bg-[var(--color-bg-deep)] text-[var(--color-text-primary)] font-sans antialiased;
-    line-height: 1.6;
-    letter-spacing: -0.01em;
+    @apply text-[var(--color-text)] font-sans antialiased;
+    line-height: 1.55;
+    letter-spacing: -0.005em;
+    font-feature-settings: "ss01", "cv11";
   }
-  
+
   h1, h2, h3, h4, h5, h6 {
-    @apply font-heading tracking-tight;
+    @apply font-heading;
+    letter-spacing: -0.02em;
   }
 
-  /* Custom selection color */
+  /* Selection */
   ::selection {
-    @apply bg-[var(--color-accent-blue)]/30 text-white;
+    background: var(--color-text);
+    color: var(--color-bg);
   }
 
-  /* Scrollbar */
+  /* Scrollbar — slim & quiet */
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
-    @apply bg-transparent;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-[var(--color-border-bright)] rounded-full;
+    background: var(--color-border-strong);
+    border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-[var(--color-text-dim)];
+    background: var(--color-text-subtle);
+  }
+
+  /* Reduced default transitions on focus-visible only */
+  *:focus { outline: none; }
+  *:focus-visible {
+    outline: 1px solid var(--color-accent-blue);
+    outline-offset: 2px;
+    border-radius: 6px;
   }
 }
 
 @layer components {
-  .glass-card {
-    @apply bg-[var(--color-bg-card)] border border-[var(--color-border)] rounded-xl shadow-xl transition-all duration-300;
+  /*
+   * Surfaces
+   * ─────────────────────────────────────────────────────────
+   *  Three steps: bg → surface-1 → surface-2.
+   *  Borders are solid; never opacity-stacked.
+   */
+
+  .surface {
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
   }
 
-  .glass-card-hover {
-    @apply hover:border-[var(--color-border-bright)] hover:bg-[var(--color-bg-card-hover)];
+  .surface-2 {
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
   }
+
+  .surface-interactive {
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  .surface-interactive:hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-border-strong);
+  }
+
+  /* Backwards-compatible aliases (kept so existing pages keep working) */
+  .glass-card {
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+  .glass-card-hover:hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-border-strong);
+  }
+  .stat-card {
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+  }
+
+  /*
+   * Navigation
+   * ─────────────────────────────────────────────────────────
+   *  Flat. Active = solid surface, no glow, no left bar.
+   */
 
   .nav-item {
-    @apply flex items-center gap-3 px-4 py-2.5 rounded-lg text-[var(--color-text-secondary)] transition-all duration-200 hover:text-[var(--color-text-primary)] hover:bg-white/5;
+    @apply flex items-center gap-3 px-3 py-2 rounded-md text-[var(--color-text-muted)];
+    transition: background-color 120ms ease, color 120ms ease;
+    font-size: 14px;
+    font-weight: 500;
   }
-
+  .nav-item:hover {
+    background: var(--color-surface-1);
+    color: var(--color-text);
+  }
   .nav-item-active {
-    @apply text-[var(--color-text-primary)] bg-[var(--color-accent-blue)]/10 border-l-2 border-[var(--color-accent-blue)] shadow-[0_0_20px_rgba(59,130,246,0.1)];
+    background: var(--color-surface-2);
+    color: var(--color-text);
+    border: none;
+    box-shadow: none;
   }
 
-  .stat-card {
-    @apply bg-[var(--color-bg-card)] border border-[var(--color-border)] rounded-xl shadow-xl transition-all duration-300 p-6 flex flex-col gap-1 relative overflow-hidden;
-  }
-
-  .stat-card::after {
-    content: '';
-    @apply absolute top-0 right-0 w-32 h-32 bg-[var(--color-accent-blue)]/5 blur-3xl -z-10;
-  }
+  /*
+   * Buttons
+   * ─────────────────────────────────────────────────────────
+   *  Three roles only: primary (white), secondary (surface),
+   *  ghost (transparent until hover). No glow shadows.
+   */
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[var(--color-accent-blue)] hover:bg-blue-600 text-white font-semibold rounded-lg transition-all duration-200 shadow-[0_0_15px_rgba(59,130,246,0.3)];
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md font-medium;
+    background: var(--color-accent);
+    color: var(--color-accent-fg);
+    transition: background-color 120ms ease, opacity 120ms ease;
+    font-size: 14px;
   }
+  .btn-primary:hover { background: #e4e4e7; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-white/5 hover:bg-white/10 text-[var(--color-text-primary)] font-medium rounded-lg border border-[var(--color-border-bright)] transition-all duration-200;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md font-medium;
+    background: var(--color-surface-1);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    transition: background-color 120ms ease, border-color 120ms ease;
+    font-size: 14px;
+  }
+  .btn-secondary:hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-border-strong);
   }
 
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md font-medium;
+    background: transparent;
+    color: var(--color-text-muted);
+    transition: background-color 120ms ease, color 120ms ease;
+    font-size: 14px;
+  }
+  .btn-ghost:hover {
+    background: var(--color-surface-1);
+    color: var(--color-text);
+  }
+
+  /*
+   * Inputs
+   * ─────────────────────────────────────────────────────────
+   */
+
   .input-field {
-    @apply w-full px-4 py-2.5 bg-[var(--color-bg-deep)] border border-[var(--color-border)] rounded-lg focus:border-[var(--color-accent-blue)] focus:ring-1 focus:ring-[var(--color-accent-blue)] outline-none transition-all duration-200 text-sm;
+    @apply w-full px-3 py-2 rounded-md text-sm;
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+  .input-field::placeholder { color: var(--color-text-subtle); }
+  .input-field:hover { border-color: var(--color-border-strong); }
+  .input-field:focus {
+    border-color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    outline: none;
+  }
+  .input-field:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /*
+   * Section heading rule
+   * Subtle separator used in the redesigned dashboards.
+   */
+  .section-heading {
+    @apply flex items-center justify-between pb-2 mb-4;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .section-heading h2 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    letter-spacing: 0;
+  }
+
+  /*
+   * Table-style row
+   */
+  .row {
+    @apply flex items-center gap-3 px-4 py-3;
+    border-bottom: 1px solid var(--color-border);
+    transition: background-color 120ms ease;
+  }
+  .row:hover { background: var(--color-surface-1); }
+  .row:last-child { border-bottom: 0; }
+
+  /*
+   * Animation utilities (low-key)
+   */
+  .fade-in {
+    animation: fadeIn 220ms ease-out both;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(2px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
 }

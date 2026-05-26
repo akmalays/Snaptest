@@ -6,20 +6,21 @@ interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title?: string;
+  description?: string;
   children: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl';
   showCloseButton?: boolean;
 }
 
-export function Modal({ 
-  isOpen, 
-  onClose, 
-  title, 
-  children, 
+export function Modal({
+  isOpen,
+  onClose,
+  title,
+  description,
+  children,
   maxWidth = 'md',
-  showCloseButton = true
+  showCloseButton = true,
 }: ModalProps) {
-  // Lock scroll when modal is open
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -46,7 +47,7 @@ export function Modal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -57,42 +58,46 @@ export function Modal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.18 }}
             onClick={onClose}
-            className="absolute inset-0 bg-[#020617]/80 backdrop-blur-[8px] pointer-events-auto"
+            className="absolute inset-0 bg-black/70 pointer-events-auto"
           />
 
-          {/* Modal Content */}
+          {/* Content */}
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            transition={{ 
-              duration: 0.5,
-              ease: [0.16, 1, 0.3, 1] 
-            }}
-            className={`relative w-full ${maxWidthClasses[maxWidth]} glass-card bg-[#0f172a]/98 border border-white/10 shadow-[0_32px_64px_-16px_rgba(0,0,0,0.6)] overflow-hidden pointer-events-auto max-h-[90vh] flex flex-col`}
+            initial={{ opacity: 0, y: 4, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+            className={`relative w-full ${maxWidthClasses[maxWidth]} bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-lg shadow-2xl overflow-hidden pointer-events-auto max-h-[90vh] flex flex-col`}
           >
-            {/* Header */}
             {(title || showCloseButton) && (
-              <div className="flex items-center justify-between px-8 py-5 border-b border-white/5 flex-shrink-0">
-                {title ? (
-                  <h3 className="text-lg font-bold text-white tracking-tight">{title}</h3>
-                ) : <div />}
-                
+              <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--color-border)] flex-shrink-0">
+                <div className="min-w-0">
+                  {title && (
+                    <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight">
+                      {title}
+                    </h3>
+                  )}
+                  {description && (
+                    <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                      {description}
+                    </p>
+                  )}
+                </div>
                 {showCloseButton && (
-                  <button 
+                  <button
                     onClick={onClose}
-                    className="p-2 rounded-lg hover:bg-white/5 text-[var(--color-text-dim)] hover:text-white transition-colors"
+                    className="p-1.5 -mt-0.5 -mr-1 rounded-md hover:bg-[var(--color-surface-2)] text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
+                    aria-label="Close"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
             )}
 
-            {/* Body */}
-            <div className="p-8 overflow-y-auto custom-scrollbar flex-1">
+            <div className="px-6 py-5 overflow-y-auto flex-1">
               {children}
             </div>
           </motion.div>

@@ -1,11 +1,6 @@
 import React from 'react';
 import { Toast } from '../../hooks/useToast';
-import { 
-  CheckCircle2, 
-  XCircle, 
-  Info, 
-  X 
-} from 'lucide-react';
+import { CheckCircle2, XCircle, Info, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface ToastContainerProps {
@@ -15,7 +10,7 @@ interface ToastContainerProps {
 
 export function ToastContainer({ toasts, removeToast }: ToastContainerProps) {
   return (
-    <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3 pointer-events-none w-full max-w-sm">
+    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none w-full max-w-sm">
       <AnimatePresence mode="popLayout">
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onRemove={() => removeToast(toast.id)} />
@@ -33,59 +28,39 @@ interface ToastItemProps {
 
 function ToastItem({ toast, onRemove }: ToastItemProps) {
   const icons = {
-    success: <CheckCircle2 className="w-5 h-5 text-emerald-500" />,
-    error: <XCircle className="w-5 h-5 text-red-500" />,
-    info: <Info className="w-5 h-5 text-blue-500" />
-  };
-
-  const borders = {
-    success: 'border-emerald-500/20',
-    error: 'border-red-500/20',
-    info: 'border-blue-500/20'
-  };
-
-  const accents = {
-    success: 'bg-emerald-500',
-    error: 'bg-red-500',
-    info: 'bg-blue-500'
+    success: <CheckCircle2 className="w-4 h-4 text-[var(--color-success)]" />,
+    error: <XCircle className="w-4 h-4 text-[var(--color-danger)]" />,
+    info: <Info className="w-4 h-4 text-[var(--color-text-muted)]" />,
   };
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2, ease: 'easeIn' } }}
-      transition={{ 
-        type: 'spring', 
-        damping: 25, 
-        stiffness: 400,
-        mass: 0.8
-      }}
-      className={`pointer-events-auto relative group flex gap-4 p-4 rounded-xl glass-card border-white/10 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.5)] bg-[#111827]/98 backdrop-blur-xl border ${borders[toast.type]}`}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 4, transition: { duration: 0.15 } }}
+      transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+      className="pointer-events-auto flex items-start gap-3 p-3 pr-2 rounded-md bg-[var(--color-surface-2)] border border-[var(--color-border-strong)] shadow-lg"
     >
-      <div className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 rounded-r-full ${accents[toast.type]}`} />
-      
-      <div className="flex-shrink-0 mt-0.5">
-        {icons[toast.type]}
-      </div>
-      
+      <div className="flex-shrink-0 mt-0.5">{icons[toast.type]}</div>
+
       <div className="flex-1 min-w-0">
-        <h4 className="text-sm font-bold text-white tracking-tight leading-tight">
+        <p className="text-sm font-medium text-[var(--color-text)] leading-tight">
           {toast.title}
-        </h4>
+        </p>
         {toast.description && (
-          <p className="text-xs text-[var(--color-text-dim)] mt-1 leading-relaxed">
+          <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
             {toast.description}
           </p>
         )}
       </div>
 
-      <button 
+      <button
         onClick={onRemove}
-        className="flex-shrink-0 self-start p-1 rounded-lg hover:bg-white/5 text-[var(--color-text-dim)] hover:text-white transition-colors"
+        className="flex-shrink-0 p-1 -mr-1 rounded hover:bg-[var(--color-surface-1)] text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
+        aria-label="Dismiss"
       >
-        <X className="w-4 h-4" />
+        <X className="w-3.5 h-3.5" />
       </button>
     </motion.div>
   );
