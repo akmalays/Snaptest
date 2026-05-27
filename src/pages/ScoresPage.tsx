@@ -87,15 +87,29 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
 
   useEffect(() => {
     fetchData();
-  }, []);
+    // refetch when active workspace changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.organizationId]);
 
   const fetchData = async () => {
     setPageLoading(true);
     setPageError(null);
+
+    // Reset state immediately so old workspace's data doesn't flash through.
+    setAttempts([]);
+    setFolders([]);
+
+    if (!currentUser?.organizationId) {
+      setPageLoading(false);
+      return;
+    }
+    const orgId = currentUser.organizationId;
+
     try {
       const { data: folderData } = await supabase
         .from('quiz_folders')
         .select('*')
+        .eq('organization_id', orgId)
         .order('name');
       setFolders(folderData || []);
 
@@ -106,6 +120,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
           student:profiles(full_name),
           quiz:quizzes(title, folder_id, questions(*))`,
         )
+        .eq('organization_id', orgId)
         .order('completed_at', { ascending: false });
       if (error) throw error;
 

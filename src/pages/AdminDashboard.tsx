@@ -57,27 +57,43 @@ export function AdminDashboard({
 
   const fetchDashboardData = useCallback(async () => {
     if (!currentUser?.organizationId) return;
+    const orgId = currentUser.organizationId;
     setLoading(true);
     try {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
 
+      // 1. Attempts in this org
       const { data: attempts } = await supabase
         .from('attempts')
-        .select('score, completed_at, student_id, student:profiles(full_name, role)');
+        .select('score, completed_at, student_id, student:profiles(full_name)')
+        .eq('organization_id', orgId);
 
-      const { data: students } = await supabase
-        .from('profiles')
-        .select('id, full_name')
+      // 2. Student-role members of this org (role lives in memberships now)
+      const { data: studentMembers } = await supabase
+        .from('memberships')
+        .select('user_id, profile:profiles(id, full_name)')
+        .eq('organization_id', orgId)
         .eq('role', 'student');
 
+      const students = (studentMembers || [])
+        .map((m: any) => {
+          const p = Array.isArray(m.profile) ? m.profile[0] : m.profile;
+          return p ? { id: p.id, full_name: p.full_name } : null;
+        })
+        .filter((s): s is { id: string; full_name: string } => !!s);
+
+      // 3. Quizzes count for this org
       const { count: docsCount } = await supabase
         .from('quizzes')
-        .select('*', { count: 'exact', head: true });
+        .select('*', { count: 'exact', head: true })
+        .eq('organization_id', orgId);
 
+      // 4. Recent activity for this org
       const { data: activity } = await supabase
         .from('attempts')
-        .select('*, student:profiles(full_name, role), quiz:quizzes(title)')
+        .select('*, student:profiles(full_name), quiz:quizzes(title)')
+        .eq('organization_id', orgId)
         .order('completed_at', { ascending: false });
 
       if (attempts && students) {
@@ -90,12 +106,19 @@ export function AdminDashboard({
           (a) => new Date(a.completed_at) >= todayStart,
         ).length;
 
-        const submittedIds = new Set(attempts.map((a) => a.student_id));
+        const studentIdSet = new Set(students.map((s) => s.id));
+        // Only count attempts that actually belong to a student-member.
+        // (Defends against admin attempts being counted as student stats.)
+        const studentAttempts = attempts.filter(
+          (a) => a.student_id && studentIdSet.has(a.student_id),
+        );
+
+        const submittedIds = new Set(studentAttempts.map((a) => a.student_id));
         const notSubmitted = students.filter((s) => !submittedIds.has(s.id));
 
         const byStudent: Record<string, { full_name: string; scores: number[] }> = {};
-        attempts.forEach((a: any) => {
-          if (!a.student_id || a.student?.role === 'admin') return;
+        studentAttempts.forEach((a: any) => {
+          if (!a.student_id) return;
           if (!byStudent[a.student_id]) {
             byStudent[a.student_id] = {
               full_name: a.student?.full_name || 'Unknown',
@@ -126,13 +149,25 @@ export function AdminDashboard({
         setBottomPerformers([...performers].reverse().slice(0, 5));
         setNeverSubmitted(notSubmitted.slice(0, 5));
         setActiveStudentCount(students.length);
+      } else {
+        // No data state — clear out previous workspace's snapshot
+        setStats({
+          totalSubmissions: 0,
+          avgScore: 0,
+          activeStudents: 0,
+          totalDocs: docsCount || 0,
+          todaySubmissions: 0,
+          studentsNeverSubmitted: 0,
+        });
+        setTopPerformers([]);
+        setBottomPerformers([]);
+        setNeverSubmitted([]);
+        setActiveStudentCount(students.length);
       }
 
-      setRecentActivity(
-        (activity || [])
-          .filter((a: any) => a.student?.role !== 'admin')
-          .slice(0, 6),
-      );
+      // Filter activity to only those involving members of this org
+      // (joined student profile may be null if profile not visible under RLS)
+      setRecentActivity((activity || []).filter((a: any) => a.student).slice(0, 6));
     } catch (err: any) {
       console.error('Dashboard fetch error:', err.message);
     } finally {

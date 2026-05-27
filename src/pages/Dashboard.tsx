@@ -33,6 +33,7 @@ import { useNotifications } from '../hooks/useNotifications';
 import { PushNotificationToggle } from '../components/PushNotificationToggle';
 import { PushAdmin } from './PushAdmin';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
+import { SubmissionsPublic } from './SubmissionsPublic';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -311,7 +312,11 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           ) : activeTab === 'custom-test' ? (
             <CustomTestBuilder store={store} />
           ) : activeTab === 'results' ? (
-            <ScoresPage store={store} />
+            isPublicOrg ? (
+              <SubmissionsPublic store={store} />
+            ) : (
+              <ScoresPage store={store} />
+            )
           ) : activeTab === 'modules' ? (
             <ModulesPage store={store} />
           ) : activeTab === 'test' ? (

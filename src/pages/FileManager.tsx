@@ -145,18 +145,33 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   ];
 
   // ─── Initial fetch ─────────────────────────────────────────
+  // Refetch every time the active workspace changes so files/quizzes/folders
+  // never leak across workspaces. We also explicitly filter by
+  // organization_id (defense-in-depth on top of RLS).
   useEffect(() => {
+    const orgId = currentUser?.organizationId;
+
+    // Reset state immediately so old workspace's data doesn't flash.
+    setQuizzes([]);
+    setQuizFolders([]);
+    setFolders([]);
+    setFiles([]);
+
+    if (!orgId) return;
+
     const fetchData = async () => {
       try {
         const { data: qFolders } = await supabase
           .from('quiz_folders')
           .select('*')
+          .eq('organization_id', orgId)
           .order('name');
         if (qFolders) setQuizFolders(qFolders);
 
         const { data: quizData } = await supabase
           .from('quizzes')
           .select('*, questions (*)')
+          .eq('organization_id', orgId)
           .order('created_at', { ascending: false });
 
         if (quizData) {
@@ -184,12 +199,14 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         const { data: fFolders } = await supabase
           .from('file_folders')
           .select('*')
+          .eq('organization_id', orgId)
           .order('name');
         if (fFolders) setFolders(fFolders);
 
         const { data: fileData } = await supabase
           .from('files')
           .select('*')
+          .eq('organization_id', orgId)
           .order('created_at', { ascending: false });
         if (fileData) {
           setFiles(
@@ -208,7 +225,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       }
     };
     fetchData();
-  }, []);
+  }, [currentUser?.organizationId]);
 
   // ─── Handlers (preserved logic) ────────────────────────────
   const handleFileSelect = async (file: FileType) => {

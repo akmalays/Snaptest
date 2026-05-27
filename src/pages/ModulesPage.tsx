@@ -103,7 +103,15 @@ export function ModulesPage({ store }: ModulesPageProps) {
   };
 
   useEffect(() => {
+    const orgId = currentUser?.organizationId;
+    setModules([]);
+    if (!orgId) {
+      setLoading(false);
+      return;
+    }
+
     const fetchModules = async () => {
+      setLoading(true);
       try {
         const { data, error } = await supabase
           .from('learning_modules')
@@ -112,6 +120,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
             author_id,
             profiles:author_id (full_name)`,
           )
+          .eq('organization_id', orgId)
           .order('created_at', { ascending: false });
         if (error) throw error;
 
@@ -151,7 +160,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
     };
 
     fetchModules();
-  }, []);
+  }, [currentUser?.organizationId]);
 
   const filteredModules = modules.filter(
     (m) =>
