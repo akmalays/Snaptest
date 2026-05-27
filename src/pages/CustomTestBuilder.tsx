@@ -24,6 +24,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
   const [title, setTitle] = useState('');
   const [duration, setDuration] = useState('20');
   const [rules, setRules] = useState('1. No cheating.\n2. System auto-submits.');
+  const [proctorMode, setProctorMode] = useState(false);
   const [questions, setQuestions] = useState<Partial<Question>[]>([
     {
       id: '1',
@@ -114,6 +115,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           created_by: userId,
           description: 'Custom Created Quiz',
           school_id: currentUser?.schoolId,
+          proctor_mode: proctorMode,
         })
         .select()
         .single();
@@ -140,6 +142,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         questions: questions as Question[],
         durationSeconds: parseInt(duration) * 60,
         rules,
+        proctorMode,
         createdAt: Date.now(),
       };
       saveQuiz(fullQuiz);
@@ -243,6 +246,34 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
             onChange={(e) => setRules(e.target.value)}
           />
         </div>
+
+        {/* Proctor mode toggle */}
+        <label
+          htmlFor="proctor-toggle"
+          className="flex items-start gap-3 p-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]/40 cursor-pointer hover:border-[var(--color-border-strong)] transition-colors"
+        >
+          <input
+            id="proctor-toggle"
+            type="checkbox"
+            checked={proctorMode}
+            onChange={(e) => setProctorMode(e.target.checked)}
+            className="mt-0.5 w-4 h-4 accent-[var(--color-text)]"
+          />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-medium text-[var(--color-text)]">
+                Proctor mode
+              </span>
+              <Badge variant={proctorMode ? 'warning' : 'muted'}>
+                {proctorMode ? 'On' : 'Off'}
+              </Badge>
+            </div>
+            <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+              Track tab switching and suspicious activity. Auto-submits after repeated
+              violations. Works on desktop and mobile (PWA recommended).
+            </p>
+          </div>
+        </label>
       </section>
 
       {/* Tip */}

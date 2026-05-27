@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
 
@@ -21,16 +22,26 @@ export function Modal({
   maxWidth = 'md',
   showCloseButton = true,
 }: ModalProps) {
+  // Lock body scroll while open
   useEffect(() => {
     if (isOpen) {
+      const previous = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
+      return () => {
+        document.body.style.overflow = previous;
+      };
     }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
   }, [isOpen]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [isOpen, onClose]);
 
   const maxWidthClasses = {
     sm: 'max-w-sm',
@@ -44,14 +55,17 @@ export function Modal({
     '6xl': 'max-w-6xl',
   };
 
-  return (
+  // Render via portal so the modal is never trapped by ancestors that
+  // create new containing blocks (e.g. backdrop-filter, transform, filter).
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 pointer-events-none"
+        <div
+          className="fixed inset-0 z-[100] overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
         >
           {/* Backdrop */}
           <motion.div
@@ -60,49 +74,53 @@ export function Modal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/70 pointer-events-auto"
+            className="fixed inset-0 bg-black/70"
           />
 
-          {/* Content */}
-          <motion.div
-            initial={{ opacity: 0, y: 4, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.985 }}
-            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
-            className={`relative w-full ${maxWidthClasses[maxWidth]} bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-lg shadow-2xl overflow-hidden pointer-events-auto max-h-[90vh] flex flex-col`}
-          >
-            {(title || showCloseButton) && (
-              <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--color-border)] flex-shrink-0">
-                <div className="min-w-0">
-                  {title && (
-                    <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight">
-                      {title}
-                    </h3>
-                  )}
-                  {description && (
-                    <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
-                      {description}
-                    </p>
+          {/* Centering wrapper */}
+          <div className="relative min-h-full flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, y: 4, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.985 }}
+              transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className={`relative w-full ${maxWidthClasses[maxWidth]} bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-lg shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] my-auto`}
+            >
+              {(title || showCloseButton) && (
+                <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--color-border)] flex-shrink-0">
+                  <div className="min-w-0">
+                    {title && (
+                      <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight">
+                        {title}
+                      </h3>
+                    )}
+                    {description && (
+                      <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                        {description}
+                      </p>
+                    )}
+                  </div>
+                  {showCloseButton && (
+                    <button
+                      onClick={onClose}
+                      className="p-1.5 -mt-0.5 -mr-1 rounded-md hover:bg-[var(--color-surface-2)] text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors shrink-0"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
-                {showCloseButton && (
-                  <button
-                    onClick={onClose}
-                    className="p-1.5 -mt-0.5 -mr-1 rounded-md hover:bg-[var(--color-surface-2)] text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            )}
+              )}
 
-            <div className="px-6 py-5 overflow-y-auto flex-1">
-              {children}
-            </div>
-          </motion.div>
-        </motion.div>
+              <div className="px-6 py-5 overflow-y-auto flex-1 min-h-0">
+                {children}
+              </div>
+            </motion.div>
+          </div>
+        </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

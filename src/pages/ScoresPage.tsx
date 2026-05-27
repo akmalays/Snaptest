@@ -18,6 +18,7 @@ import {
   FolderInput,
   MoreHorizontal,
   Inbox,
+  ShieldAlert,
 } from 'lucide-react';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { motion, AnimatePresence } from 'motion/react';
@@ -42,6 +43,9 @@ interface AttemptType {
   essay_feedback?: any[];
   correct_answers?: number;
   total_questions?: number;
+  proctor_log?: { type: string; at: string; severity?: string; meta?: any }[];
+  proctor_violations?: number;
+  proctor_terminated?: boolean;
 }
 
 interface FolderType {
@@ -601,6 +605,19 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                               >
                                 {Math.round(attempt.score)}%
                               </span>
+                              {(attempt.proctor_violations ?? 0) > 0 && (
+                                <span
+                                  className="shrink-0 inline-flex items-center gap-1 px-1.5 h-5 rounded text-[10px] font-medium border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 text-[var(--color-danger)] tabular-nums"
+                                  title={
+                                    attempt.proctor_terminated
+                                      ? 'Auto-submitted by proctor'
+                                      : `${attempt.proctor_violations} violation(s) detected`
+                                  }
+                                >
+                                  <ShieldAlert className="w-2.5 h-2.5" />
+                                  {attempt.proctor_violations}
+                                </span>
+                              )}
                               <Badge
                                 variant={
                                   attempt.status === 'graded' ? 'success' : 'warning'
@@ -681,7 +698,27 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                 {selectedAttempt?.status === 'graded' ? 'Graded' : 'Pending'}
               </Badge>
             </div>
+            {(selectedAttempt?.proctor_violations ?? 0) > 0 && (
+              <>
+                <div className="w-px h-8 bg-[var(--color-border)]" />
+                <div>
+                  <p className="text-[var(--color-text-dim)]">Proctor</p>
+                  <p className="font-mono font-medium text-[var(--color-danger)] tabular-nums mt-0.5">
+                    {selectedAttempt?.proctor_violations} violation
+                    {selectedAttempt?.proctor_violations === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
+
+          {/* Proctor log (only when violations exist) */}
+          {(selectedAttempt?.proctor_log?.length ?? 0) > 0 && (
+            <ProctorLogPanel
+              events={selectedAttempt?.proctor_log ?? []}
+              terminated={!!selectedAttempt?.proctor_terminated}
+            />
+          )}
 
           {/* Questions */}
           <div className="space-y-3">
@@ -1077,6 +1114,89 @@ function FolderTreeRow({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Proctor log (review modal) ─────────────────────────────
+const PROCTOR_EVENT_LABELS: Record<string, string> = {
+  'visibility-hidden': 'Left this window',
+  'window-blur': 'Lost focus',
+  'fullscreen-exit': 'Exited fullscreen',
+  'page-hide': 'Page was hidden',
+  copy: 'Copied content',
+  paste: 'Pasted content',
+  'context-menu': 'Right-click attempt',
+  'devtools-shortcut': 'Devtools shortcut',
+  'orientation-change': 'Rotated device',
+  'network-offline': 'Lost network',
+};
+
+function ProctorLogPanel({
+  events,
+  terminated,
+}: {
+  events: { type: string; at: string; severity?: string; meta?: any }[];
+  terminated: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="rounded-md border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/5 overflow-hidden">
+      <button
+        onClick={() => setIsOpen((v) => !v)}
+        className="w-full px-4 py-3 flex items-center gap-2.5 text-left hover:bg-[var(--color-danger)]/10 transition-colors"
+      >
+        <ShieldAlert className="w-4 h-4 text-[var(--color-danger)] shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-[var(--color-text)]">
+            {terminated ? 'Auto-submitted by proctor' : 'Proctor activity detected'}
+          </p>
+          <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
+            {events.length} event{events.length === 1 ? '' : 's'} during the test
+          </p>
+        </div>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[var(--color-text-dim)] shrink-0 transition-transform ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-t border-[var(--color-danger)]/30"
+          >
+            <div className="divide-y divide-[var(--color-border)]/40">
+              {events.map((e, i) => (
+                <div
+                  key={i}
+                  className="px-4 py-2 flex items-center gap-3 text-xs"
+                >
+                  <span className="font-mono text-[var(--color-text-dim)] tabular-nums w-5">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <span className="flex-1 text-[var(--color-text-muted)]">
+                    {PROCTOR_EVENT_LABELS[e.type] ?? e.type}
+                  </span>
+                  <span className="text-[var(--color-text-dim)] tabular-nums">
+                    {new Date(e.at).toLocaleTimeString('en-US', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

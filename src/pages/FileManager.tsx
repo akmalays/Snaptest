@@ -50,6 +50,8 @@ interface QuizType {
   questions: GeneratedQuestion[];
   folderId: string | null;
   createdAt: string;
+  rules?: string;
+  durationSeconds?: number;
 }
 
 interface FolderType {
@@ -68,6 +70,8 @@ interface FileType {
 }
 
 type Tab = 'docs' | 'quizzes';
+
+const DEFAULT_TEST_RULES = '1. No cheating.\n2. Stay focused.\n3. System will auto-submit when time runs out.';
 
 // ─── Component ──────────────────────────────────────────────
 export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
@@ -171,6 +175,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               optionImages: quest.option_images,
             })),
             createdAt: new Date(q.created_at).toLocaleDateString(),
+            rules: q.rules || '',
+            durationSeconds: q.duration_seconds || 1200,
           }));
           setQuizzes(formattedQuizzes);
         }
@@ -663,8 +669,8 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     setTargetQuiz(quiz);
     setActivateConfig({
       title: quiz.title,
-      rules: '1. No cheating.\n2. Stay focused.\n3. System will auto-submit.',
-      time: '20',
+      rules: quiz.rules || DEFAULT_TEST_RULES,
+      time: String(Math.round((quiz.durationSeconds || 1200) / 60)),
     });
     setIsActivateModalOpen(true);
   };
@@ -1195,15 +1201,37 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             />
           </div>
           <div>
-            <Label htmlFor="act-rules">Rules &amp; instructions</Label>
+            <div className="flex items-center justify-between mb-1.5">
+              <Label htmlFor="act-rules" className="mb-0">
+                Rules &amp; instructions
+              </Label>
+              <button
+                type="button"
+                onClick={() =>
+                  setActivateConfig({
+                    ...activateConfig,
+                    rules: DEFAULT_TEST_RULES,
+                  })
+                }
+                className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+              >
+                Use default
+              </button>
+            </div>
             <textarea
               id="act-rules"
-              className="input-field min-h-[80px] resize-y leading-relaxed"
+              className="input-field min-h-[100px] resize-y leading-relaxed"
               value={activateConfig.rules}
               onChange={(e) =>
                 setActivateConfig({ ...activateConfig, rules: e.target.value })
               }
+              placeholder="What should students keep in mind during the test?"
             />
+            {targetQuiz?.rules && targetQuiz.rules === activateConfig.rules && (
+              <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
+                Loaded from this quiz&rsquo;s saved settings.
+              </p>
+            )}
           </div>
           <div>
             <Label htmlFor="act-time">Duration (minutes)</Label>
@@ -1642,8 +1670,8 @@ function DocsSection({
   const isEmpty = folders.length === 0 && files.length === 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-6 pt-1">
+      <div className="flex items-center justify-between gap-2 py-3 border-b border-[var(--color-border)]">
         <Breadcrumb rootLabel="Documents" path={docPath} onSelect={onOpenFolder} />
         <Button variant="secondary" size="sm" onClick={onAddFolder}>
           <FolderPlus className="w-3.5 h-3.5" />
@@ -1796,8 +1824,8 @@ function QuizzesSection({
   const isEmpty = folders.length === 0 && quizzes.length === 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-6 pt-1">
+      <div className="flex items-center justify-between gap-2 py-3 border-b border-[var(--color-border)]">
         <Breadcrumb rootLabel="All quizzes" path={quizPath} onSelect={onOpenFolder} />
         <Button variant="secondary" size="sm" onClick={onAddFolder}>
           <FolderPlus className="w-3.5 h-3.5" />
@@ -2086,9 +2114,9 @@ function Workspace({
     const isActiveTest = selectedQuiz && activeTestId === selectedQuiz.id;
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pt-1">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] py-3">
           <button
             onClick={onCloseWorkspace}
             className="lg:hidden btn-ghost px-2 -ml-2"
@@ -2215,8 +2243,8 @@ function Workspace({
   // File preview
   if (selectedFile && (isFilePreviewLoading || filePreviewUrl)) {
     return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] pb-4">
+      <div className="space-y-4 pt-1">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] py-3">
           <button
             onClick={onCloseWorkspace}
             className="lg:hidden btn-ghost px-2 -ml-2"

@@ -24,6 +24,7 @@ export function useStore() {
           ...q,
           durationSeconds: q.duration_seconds || 1200,
           rules: q.rules || '',
+          proctorMode: !!q.proctor_mode,
           questions: (q.questions || []).map((question: any) => ({
             id: question.id,
             type: question.type || 'multiple-choice',
@@ -198,6 +199,7 @@ export function useStore() {
           ...data,
           durationSeconds: data.duration_seconds || 1200,
           rules: data.rules || '',
+          proctorMode: !!data.proctor_mode,
           questions: data.questions.map((q: any) => ({
             id: q.id,
             type: q.type || 'multiple-choice',

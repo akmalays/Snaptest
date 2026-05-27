@@ -26,6 +26,7 @@ export interface Quiz {
   questions: Question[];
   durationSeconds: number;
   rules?: string;
+  proctorMode?: boolean;
   createdAt: number;
 }
 
