@@ -8,15 +8,6 @@ export type Role = 'admin' | 'student';
  */
 export type OrganizationType = 'school' | 'public' | 'corporate';
 
-/**
- * Curriculum bucket inside a quiz. Lets one app host multiple banks of
- * questions without mixing them up.
- *  - school → classroom curriculum
- *  - cpns   → CPNS / public-service prep
- *  - umum   → generic tryout / open category
- */
-export type Segment = 'school' | 'cpns' | 'umum';
-
 export interface User {
   id: string;
   name: string;
@@ -55,6 +46,19 @@ export interface Question {
   optionImages?: string[];
 }
 
+/** A track / category inside an org. Used by Career Prep for CPNS/BUMN/BPS/etc. */
+export interface Track {
+  id: string;
+  organizationId: string;
+  name: string;
+  slug: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+  sortOrder: number;
+  isEnabled: boolean;
+}
+
 export interface Quiz {
   id: string;
   title: string;
@@ -62,7 +66,8 @@ export interface Quiz {
   durationSeconds: number;
   rules?: string;
   proctorMode?: boolean;
-  segment?: Segment;
+  /** Optional track tag (Career Prep uses this for CPNS/BUMN/etc). */
+  trackId?: string;
   /** Catalog mode: when true, the quiz is permanently available in the catalog. */
   isPublished?: boolean;
   /** Live mode (school): when true, the quiz is the currently activated assessment. */

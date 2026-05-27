@@ -5,7 +5,6 @@ import {
   User,
   Role,
   OrganizationType,
-  Segment,
   Membership,
 } from '../types';
 import { supabase } from '../lib/supabase';
@@ -49,7 +48,7 @@ export function useStore() {
             durationSeconds: q.duration_seconds || 1200,
             rules: q.rules || '',
             proctorMode: !!q.proctor_mode,
-            segment: (q.segment || 'school') as Segment,
+            trackId: q.track_id ?? undefined,
             isPublished: !!q.is_published,
             isActive: !!q.is_active,
             questions: (q.questions || []).map((question: any) => ({
@@ -384,7 +383,7 @@ export function useStore() {
           durationSeconds: data.duration_seconds || 1200,
           rules: data.rules || '',
           proctorMode: !!data.proctor_mode,
-          segment: (data.segment || 'school') as Segment,
+          trackId: data.track_id ?? undefined,
           isPublished: !!data.is_published,
           isActive: !!data.is_active,
           questions: data.questions.map((q: any) => ({
@@ -514,7 +513,7 @@ export function useStore() {
       durationSeconds: data.duration_seconds || 1200,
       rules: data.rules || '',
       proctorMode: !!data.proctor_mode,
-      segment: (data.segment || 'cpns') as Segment,
+      trackId: data.track_id ?? undefined,
       isPublished: !!data.is_published,
       isActive: !!data.is_active,
       questions: (data.questions || []).map((q: any) => ({

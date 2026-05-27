@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
+import { useTracks } from '../hooks/useTracks';
 import { supabase } from '../lib/supabase';
 import { Badge, Button } from '../components/ui';
+import { TrackIcon } from '../components/IconPicker';
 import {
   Clock,
   ListChecks,
@@ -13,7 +15,7 @@ import {
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
-import type { Quiz, Segment } from '../types';
+import type { Quiz } from '../types';
 
 interface CatalogQuiz extends Quiz {
   hasAttempt: boolean;
@@ -37,10 +39,11 @@ interface Props {
 export function Catalog({ store, onStartTest }: Props) {
   const { currentUser, startCatalogQuiz } = store;
   const { toast } = useToast();
+  const { tracks } = useTracks(currentUser?.organizationId);
   const [quizzes, setQuizzes] = useState<CatalogQuiz[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [segmentFilter, setSegmentFilter] = useState<'all' | Segment>('all');
+  const [trackFilter, setTrackFilter] = useState<'all' | string>('all');
   const [startingId, setStartingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,7 +80,7 @@ export function Catalog({ store, onStartTest }: Props) {
             durationSeconds: q.duration_seconds || 1200,
             rules: q.rules || '',
             proctorMode: !!q.proctor_mode,
-            segment: (q.segment || 'cpns') as Segment,
+            trackId: q.track_id ?? undefined,
             isPublished: !!q.is_published,
             isActive: !!q.is_active,
             createdAt: new Date(q.created_at).getTime(),
@@ -103,21 +106,32 @@ export function Catalog({ store, onStartTest }: Props) {
 
   const filtered = useMemo(() => {
     return quizzes.filter((q) => {
-      if (segmentFilter !== 'all' && q.segment !== segmentFilter) return false;
+      if (trackFilter !== 'all') {
+        if (trackFilter === 'untagged') {
+          if (q.trackId) return false;
+        } else if (q.trackId !== trackFilter) {
+          return false;
+        }
+      }
       if (searchTerm.trim()) {
         const t = searchTerm.toLowerCase();
         if (!q.title.toLowerCase().includes(t)) return false;
       }
       return true;
     });
-  }, [quizzes, searchTerm, segmentFilter]);
+  }, [quizzes, searchTerm, trackFilter]);
 
-  // Show segment filter chips only if multiple segments exist in the catalog
-  const availableSegments = useMemo(() => {
-    const set = new Set<Segment>();
-    quizzes.forEach((q) => q.segment && set.add(q.segment));
-    return Array.from(set);
-  }, [quizzes]);
+  // Show track filter chips only when there are tracks defined for the org.
+  // Always include "All", and an "Untagged" chip if there are quizzes without
+  // a track to give them a home.
+  const visibleTracks = useMemo(
+    () => tracks.filter((t) => t.isEnabled),
+    [tracks],
+  );
+  const hasUntagged = useMemo(
+    () => quizzes.some((q) => !q.trackId),
+    [quizzes],
+  );
 
   const handleStart = async (quizId: string) => {
     setStartingId(quizId);
@@ -164,23 +178,32 @@ export function Catalog({ store, onStartTest }: Props) {
           />
         </div>
 
-        {availableSegments.length > 1 && (
+        {visibleTracks.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1">
             <FilterChip
-              active={segmentFilter === 'all'}
-              onClick={() => setSegmentFilter('all')}
+              active={trackFilter === 'all'}
+              onClick={() => setTrackFilter('all')}
             >
               Semua
             </FilterChip>
-            {availableSegments.map((seg) => (
+            {visibleTracks.map((t) => (
               <FilterChip
-                key={seg}
-                active={segmentFilter === seg}
-                onClick={() => setSegmentFilter(seg)}
+                key={t.id}
+                active={trackFilter === t.id}
+                onClick={() => setTrackFilter(t.id)}
               >
-                {seg.toUpperCase()}
+                <TrackIcon value={t.icon} color={t.color} className="w-3 h-3" />
+                <span>{t.name}</span>
               </FilterChip>
             ))}
+            {hasUntagged && (
+              <FilterChip
+                active={trackFilter === 'untagged'}
+                onClick={() => setTrackFilter('untagged')}
+              >
+                Lainnya
+              </FilterChip>
+            )}
           </div>
         )}
       </div>
@@ -209,14 +232,21 @@ export function Catalog({ store, onStartTest }: Props) {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filtered.map((quiz) => (
-            <CatalogCard
-              key={quiz.id}
-              quiz={quiz}
-              starting={startingId === quiz.id}
-              onStart={() => handleStart(quiz.id)}
-            />
-          ))}
+          {filtered.map((quiz) => {
+            const track = quiz.trackId
+              ? visibleTracks.find((t) => t.id === quiz.trackId)
+              : undefined;
+            return (
+              <CatalogCard
+                key={quiz.id}
+                quiz={quiz}
+                trackName={track?.name}
+                trackIcon={track?.icon}
+                starting={startingId === quiz.id}
+                onStart={() => handleStart(quiz.id)}
+              />
+            );
+          })}
         </div>
       )}
     </div>
@@ -226,11 +256,15 @@ export function Catalog({ store, onStartTest }: Props) {
 // ─── Card ──────────────────────────────────────────────────────
 function CatalogCard({
   quiz,
+  trackName,
+  trackIcon,
   starting,
   onStart,
 }: {
   key?: string;
   quiz: CatalogQuiz;
+  trackName?: string;
+  trackIcon?: string;
   starting: boolean;
   onStart: () => void;
 }) {
@@ -245,10 +279,13 @@ function CatalogCard({
     <div className="surface flex flex-col p-5 gap-4 group hover:border-[var(--color-border-strong)] transition-colors">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 mb-1.5">
-            {quiz.segment && (
-              <Badge variant="muted" className="uppercase text-[10px]">
-                {quiz.segment}
+          <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+            {trackName && (
+              <Badge variant="muted" className="text-[10px]">
+                {trackIcon && (
+                  <TrackIcon value={trackIcon} className="w-2.5 h-2.5" />
+                )}
+                {trackName}
               </Badge>
             )}
             {quiz.proctorMode && (

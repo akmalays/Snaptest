@@ -21,6 +21,7 @@ import {
   X,
   BellRing,
   Sparkles,
+  Layers,
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -34,6 +35,7 @@ import { PushNotificationToggle } from '../components/PushNotificationToggle';
 import { PushAdmin } from './PushAdmin';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { SubmissionsPublic } from './SubmissionsPublic';
+import { Tracks } from './Tracks';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -77,6 +79,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     ? isPublicOrg
       ? [
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'tracks', label: 'Tracks', icon: Layers },
           { id: 'library', label: 'Files', icon: FolderOpen },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
@@ -307,6 +310,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             )
           ) : activeTab === 'catalog' ? (
             <Catalog store={store} onStartTest={() => setActiveTab('test')} />
+          ) : activeTab === 'tracks' ? (
+            <Tracks store={store} />
           ) : activeTab === 'library' ? (
             <FileManager store={store} />
           ) : activeTab === 'custom-test' ? (

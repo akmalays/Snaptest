@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
+import { useTracks } from '../hooks/useTracks';
 import { Button, Input, Label, Badge } from '../components/ui';
 import {
   Trash2,
@@ -25,11 +26,11 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
   const [duration, setDuration] = useState('20');
   const [rules, setRules] = useState('1. No cheating.\n2. System auto-submits.');
   const [proctorMode, setProctorMode] = useState(false);
-  // Segment defaults to the org's natural segment. School orgs only see one
-  // option; public orgs (e.g. CPNS Tryout) get a real choice.
+  // School orgs are pure live-mode; public orgs (Career Prep) use catalog mode.
   const orgType = currentUser?.organizationType ?? 'school';
-  const defaultSegment = orgType === 'school' ? 'school' : 'cpns';
-  const [segment, setSegment] = useState<'school' | 'cpns' | 'umum'>(defaultSegment);
+  // Track tagging is for public orgs only (Career Prep). Loaded from DB.
+  const { tracks } = useTracks(currentUser?.organizationId);
+  const [trackId, setTrackId] = useState<string | null>(null);
   // Public orgs run in catalog mode → publish quizzes by default so they show
   // up in the catalog immediately. School orgs use the live "Activate" flow
   // and don't need this flag.
@@ -125,7 +126,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           description: 'Custom Created Quiz',
           organization_id: currentUser?.organizationId,
           proctor_mode: proctorMode,
-          segment,
+          track_id: trackId,
           is_published: isPublished,
         })
         .select()
@@ -154,7 +155,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         durationSeconds: parseInt(duration) * 60,
         rules,
         proctorMode,
-        segment,
+        trackId: trackId ?? undefined,
         isPublished,
         createdAt: Date.now(),
       };
@@ -260,37 +261,27 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           />
         </div>
 
-        {/* Segment selector — only meaningful for non-school orgs */}
-        {orgType !== 'school' && (
+        {/* Track selector — for public orgs (Career Prep) */}
+        {orgType !== 'school' && tracks.length > 0 && (
           <div>
-            <Label htmlFor="segment">Segment</Label>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { value: 'cpns', label: 'CPNS' },
-                  { value: 'umum', label: 'Umum' },
-                  { value: 'school', label: 'Sekolah' },
-                ] as const
-              ).map((opt) => {
-                const selected = segment === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setSegment(opt.value)}
-                    className={`px-3 py-2 rounded-md border text-sm transition-colors ${
-                      selected
-                        ? 'bg-[var(--color-surface-2)] border-[var(--color-border-strong)] text-[var(--color-text)]'
-                        : 'bg-[var(--color-surface-1)] border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <Label htmlFor="track">Track</Label>
+            <select
+              id="track"
+              value={trackId ?? ''}
+              onChange={(e) => setTrackId(e.target.value || null)}
+              className="input-field"
+            >
+              <option value="">— Tanpa kategori —</option>
+              {tracks.map((t) => (
+                <option key={t.id} value={t.id} disabled={!t.isEnabled}>
+                  {t.icon ? `${t.icon} ` : ''}
+                  {t.name}
+                  {!t.isEnabled ? ' (hidden)' : ''}
+                </option>
+              ))}
+            </select>
             <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
-              Quizzes are filtered by segment in the question bank.
+              Quiz akan tampil di catalog dengan filter kategori ini.
             </p>
           </div>
         )}
