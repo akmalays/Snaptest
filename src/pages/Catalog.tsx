@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { useTracks } from '../hooks/useTracks';
+import { useTestBundles } from '../hooks/useTestBundles';
 import { supabase } from '../lib/supabase';
 import { Badge, Button } from '../components/ui';
 import { TrackIcon } from '../components/IconPicker';
+import { StudentBundle } from './StudentBundle';
 import {
   Clock,
   ListChecks,
@@ -14,8 +16,9 @@ import {
   Search,
   CheckCircle2,
   Loader2,
+  Layers,
 } from 'lucide-react';
-import type { Quiz } from '../types';
+import type { Quiz, TestBundle } from '../types';
 
 interface CatalogQuiz extends Quiz {
   hasAttempt: boolean;
@@ -40,11 +43,16 @@ export function Catalog({ store, onStartTest }: Props) {
   const { currentUser, startCatalogQuiz } = store;
   const { toast } = useToast();
   const { tracks } = useTracks(currentUser?.organizationId);
+  const { bundles } = useTestBundles(currentUser?.organizationId, {
+    onlyPublished: true,
+  });
   const [quizzes, setQuizzes] = useState<CatalogQuiz[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [trackFilter, setTrackFilter] = useState<'all' | string>('all');
   const [startingId, setStartingId] = useState<string | null>(null);
+  // When set, we render StudentBundle in place of the catalog grid.
+  const [activeBundle, setActiveBundle] = useState<TestBundle | null>(null);
 
   useEffect(() => {
     if (!currentUser?.organizationId) return;
@@ -121,6 +129,23 @@ export function Catalog({ store, onStartTest }: Props) {
     });
   }, [quizzes, searchTerm, trackFilter]);
 
+  const filteredBundles = useMemo(() => {
+    return bundles.filter((b) => {
+      if (trackFilter !== 'all') {
+        if (trackFilter === 'untagged') {
+          if (b.trackId) return false;
+        } else if (b.trackId !== trackFilter) {
+          return false;
+        }
+      }
+      if (searchTerm.trim()) {
+        const t = searchTerm.toLowerCase();
+        if (!b.title.toLowerCase().includes(t)) return false;
+      }
+      return true;
+    });
+  }, [bundles, searchTerm, trackFilter]);
+
   // Show track filter chips only when there are tracks defined for the org.
   // Always include "All", and an "Untagged" chip if there are quizzes without
   // a track to give them a home.
@@ -129,8 +154,8 @@ export function Catalog({ store, onStartTest }: Props) {
     [tracks],
   );
   const hasUntagged = useMemo(
-    () => quizzes.some((q) => !q.trackId),
-    [quizzes],
+    () => quizzes.some((q) => !q.trackId) || bundles.some((b) => !b.trackId),
+    [quizzes, bundles],
   );
 
   const handleStart = async (quizId: string) => {
@@ -148,6 +173,19 @@ export function Catalog({ store, onStartTest }: Props) {
     }
   };
 
+  // ─── If user picked a bundle, render the bundle flow inline ─────────────
+  if (activeBundle) {
+    return (
+      <StudentBundle
+        bundle={activeBundle}
+        store={store}
+        onExit={() => setActiveBundle(null)}
+      />
+    );
+  }
+
+  const totalCount = filtered.length + filteredBundles.length;
+
   return (
     <div className="space-y-8 fade-in">
       {/* Header */}
@@ -157,11 +195,11 @@ export function Catalog({ store, onStartTest }: Props) {
             {currentUser?.organizationName || 'Catalog'}
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Pilih try out yang ingin kamu kerjakan. Hasil tampil setelah selesai.
+            Pick a tryout to work on. Results show up right after you finish.
           </p>
         </div>
         <p className="text-xs text-[var(--color-text-dim)] tabular-nums">
-          {quizzes.length} {quizzes.length === 1 ? 'test' : 'tests'} tersedia
+          {quizzes.length} {quizzes.length === 1 ? 'test' : 'tests'} available
         </p>
       </div>
 
@@ -173,7 +211,7 @@ export function Catalog({ store, onStartTest }: Props) {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Cari nama tes…"
+            placeholder="Search tests…"
             className="input-field pl-9"
           />
         </div>
@@ -184,7 +222,7 @@ export function Catalog({ store, onStartTest }: Props) {
               active={trackFilter === 'all'}
               onClick={() => setTrackFilter('all')}
             >
-              Semua
+              All
             </FilterChip>
             {visibleTracks.map((t) => (
               <FilterChip
@@ -201,7 +239,7 @@ export function Catalog({ store, onStartTest }: Props) {
                 active={trackFilter === 'untagged'}
                 onClick={() => setTrackFilter('untagged')}
               >
-                Lainnya
+                Other
               </FilterChip>
             )}
           </div>
@@ -218,35 +256,85 @@ export function Catalog({ store, onStartTest }: Props) {
             />
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : totalCount === 0 ? (
         <div className="surface p-12 text-center">
           <Sparkles className="w-5 h-5 text-[var(--color-text-subtle)] mx-auto mb-3" />
           <p className="text-sm text-[var(--color-text-muted)] mb-1">
-            {quizzes.length === 0 ? 'Belum ada tes' : 'Tidak ada hasil'}
+            {quizzes.length === 0 && bundles.length === 0
+              ? 'No tests yet'
+              : 'No results'}
           </p>
           <p className="text-xs text-[var(--color-text-dim)]">
-            {quizzes.length === 0
-              ? 'Admin akan publish tes baru di sini.'
-              : 'Coba kata kunci lain atau ubah filter.'}
+            {quizzes.length === 0 && bundles.length === 0
+              ? 'New tests will show up here once your admin publishes them.'
+              : 'Try a different keyword or filter.'}
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filtered.map((quiz) => {
-            const track = quiz.trackId
-              ? visibleTracks.find((t) => t.id === quiz.trackId)
-              : undefined;
-            return (
-              <CatalogCard
-                key={quiz.id}
-                quiz={quiz}
-                trackName={track?.name}
-                trackIcon={track?.icon}
-                starting={startingId === quiz.id}
-                onStart={() => handleStart(quiz.id)}
-              />
-            );
-          })}
+        <div className="space-y-6">
+          {/* Bundles section — emphasized as the marquee offering */}
+          {filteredBundles.length > 0 && (
+            <section>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-medium text-[var(--color-text-muted)] flex items-center gap-1.5">
+                  <Layers className="w-3 h-3" />
+                  Test bundles
+                </p>
+                <span className="text-xs text-[var(--color-text-dim)] tabular-nums">
+                  {filteredBundles.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredBundles.map((bundle) => {
+                  const track = bundle.trackId
+                    ? visibleTracks.find((t) => t.id === bundle.trackId)
+                    : undefined;
+                  return (
+                    <BundleCatalogCard
+                      key={bundle.id}
+                      bundle={bundle}
+                      trackName={track?.name}
+                      trackIcon={track?.icon}
+                      onStart={() => setActiveBundle(bundle)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Single quizzes */}
+          {filtered.length > 0 && (
+            <section>
+              {filteredBundles.length > 0 && (
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Single tests
+                  </p>
+                  <span className="text-xs text-[var(--color-text-dim)] tabular-nums">
+                    {filtered.length}
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filtered.map((quiz) => {
+                  const track = quiz.trackId
+                    ? visibleTracks.find((t) => t.id === quiz.trackId)
+                    : undefined;
+                  return (
+                    <CatalogCard
+                      key={quiz.id}
+                      quiz={quiz}
+                      trackName={track?.name}
+                      trackIcon={track?.icon}
+                      starting={startingId === quiz.id}
+                      onStart={() => handleStart(quiz.id)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>
@@ -307,27 +395,27 @@ function CatalogCard({
       </div>
 
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <Stat icon={ListChecks} label="Soal" value={`${totalQuestions}`} />
-        <Stat icon={Clock} label="Waktu" value={`${minutes} m`} />
+        <Stat icon={ListChecks} label="Questions" value={`${totalQuestions}`} />
+        <Stat icon={Clock} label="Duration" value={`${minutes} m`} />
       </div>
 
       {(mcqCount > 0 || essayCount > 0) && (
         <p className="text-[11px] text-[var(--color-text-dim)] tabular-nums">
-          {mcqCount} pilihan ganda
-          {essayCount > 0 ? ` · ${essayCount} esai` : ''}
+          {mcqCount} multiple-choice
+          {essayCount > 0 ? ` · ${essayCount} essay` : ''}
         </p>
       )}
 
       <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-[var(--color-border)]">
         {quiz.hasAttempt ? (
           <p className="text-xs text-[var(--color-text-muted)]">
-            Skor terbaik:{' '}
+            Best score:{' '}
             <span className="font-semibold tabular-nums text-[var(--color-text)]">
               {Math.round(quiz.bestScore ?? 0)}%
             </span>
           </p>
         ) : (
-          <p className="text-xs text-[var(--color-text-dim)]">Belum dikerjakan</p>
+          <p className="text-xs text-[var(--color-text-dim)]">Not attempted yet</p>
         )}
         <Button size="sm" onClick={onStart} disabled={starting}>
           {starting ? (
@@ -335,7 +423,7 @@ function CatalogCard({
           ) : (
             <PlayCircle className="w-3.5 h-3.5" />
           )}
-          {quiz.hasAttempt ? 'Ulangi' : 'Mulai'}
+          {quiz.hasAttempt ? 'Retake' : 'Start'}
         </Button>
       </div>
     </div>
@@ -385,5 +473,93 @@ function FilterChip({
     >
       {children}
     </button>
+  );
+}
+
+
+// ─── Bundle card (catalog) ──────────────────────────────────────
+function BundleCatalogCard({
+  bundle,
+  trackName,
+  trackIcon,
+  onStart,
+}: {
+  key?: string;
+  bundle: TestBundle;
+  trackName?: string;
+  trackIcon?: string;
+  onStart: () => void;
+}) {
+  const totalDuration = bundle.sections.reduce(
+    (acc, s) => acc + (s.durationSeconds ?? 1200),
+    0,
+  );
+  const totalQuestions = bundle.sections.reduce(
+    (acc, s) => acc + (s.quizQuestionCount ?? 0),
+    0,
+  );
+
+  return (
+    <div className="surface flex flex-col p-5 gap-4 group hover:border-[var(--color-border-strong)] transition-colors">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+            <Badge variant="muted" className="text-[10px]">
+              <Layers className="w-2.5 h-2.5" />
+              Bundle
+            </Badge>
+            {trackName && (
+              <Badge variant="muted" className="text-[10px]">
+                {trackIcon && <TrackIcon value={trackIcon} className="w-2.5 h-2.5" />}
+                {trackName}
+              </Badge>
+            )}
+            {bundle.proctorMode && (
+              <Badge variant="warning" className="text-[10px]">
+                <ShieldAlert className="w-2.5 h-2.5" />
+                Proctor
+              </Badge>
+            )}
+          </div>
+          <h3 className="text-sm font-semibold text-[var(--color-text)] leading-snug line-clamp-2">
+            {bundle.title}
+          </h3>
+          {bundle.description && (
+            <p className="text-xs text-[var(--color-text-muted)] mt-1 line-clamp-2 leading-relaxed">
+              {bundle.description}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        <Stat
+          icon={Layers}
+          label="Sections"
+          value={String(bundle.sections.length)}
+        />
+        <Stat
+          icon={ListChecks}
+          label="Questions"
+          value={String(totalQuestions)}
+        />
+        <Stat
+          icon={Clock}
+          label="Duration"
+          value={`${Math.round(totalDuration / 60)} m`}
+        />
+      </div>
+
+      <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-[var(--color-border)]">
+        <p className="text-xs text-[var(--color-text-dim)]">
+          {bundle.sections.length} section
+          {bundle.sections.length === 1 ? '' : 's'}, locked after submit
+        </p>
+        <Button size="sm" onClick={onStart}>
+          <PlayCircle className="w-3.5 h-3.5" />
+          Start
+        </Button>
+      </div>
+    </div>
   );
 }

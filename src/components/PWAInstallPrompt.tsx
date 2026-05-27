@@ -74,7 +74,7 @@ export function PWAInstallPrompt() {
             onClick={() => setShowBanner(false)}
             className="h-8 px-3 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
           >
-            Nanti saja
+            Later
           </button>
         </div>
       </div>

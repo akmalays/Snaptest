@@ -237,13 +237,13 @@ export function SubmissionsPublic({ store }: { store: ReturnType<typeof useStore
             Submissions
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Insights agregat untuk semua tes di catalog kamu.
+            Aggregate insights across every test in your catalog.
           </p>
         </div>
         <div className="relative w-full sm:w-64">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--color-text-dim)]" />
           <Input
-            placeholder="Cari quiz…"
+            placeholder="Search quizzes…"
             className="pl-8"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -269,12 +269,12 @@ export function SubmissionsPublic({ store }: { store: ReturnType<typeof useStore
         <div className="surface p-12 text-center">
           <Inbox className="w-5 h-5 text-[var(--color-text-subtle)] mx-auto mb-3" />
           <p className="text-sm text-[var(--color-text-muted)] mb-1">
-            {groups.length === 0 ? 'Belum ada submissions' : 'Tidak ada hasil pencarian'}
+            {groups.length === 0 ? 'No submissions yet' : 'No matching results'}
           </p>
           <p className="text-xs text-[var(--color-text-dim)]">
             {groups.length === 0
-              ? 'Publish quiz di Builder agar user bisa mulai mengerjakan.'
-              : 'Coba kata kunci lain.'}
+              ? 'Publish a quiz from the Builder so users can start attempting it.'
+              : 'Try a different keyword.'}
           </p>
         </div>
       ) : (
@@ -360,7 +360,7 @@ function QuizInsightCard({
         {group.flaggedCount > 0 && (
           <span
             className="shrink-0 inline-flex items-center gap-1 px-1.5 h-5 rounded text-[10px] font-medium border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 text-[var(--color-danger)] tabular-nums"
-            title={`${group.flaggedCount} attempts dengan violation`}
+            title={`${group.flaggedCount} attempts with violations`}
           >
             <ShieldAlert className="w-2.5 h-2.5" />
             {group.flaggedCount}
@@ -595,7 +595,7 @@ function SubmissionsDrilldown({
           <div className="surface p-6 text-center">
             <Sparkles className="w-4 h-4 text-[var(--color-text-subtle)] mx-auto mb-2" />
             <p className="text-sm text-[var(--color-text-muted)]">
-              Quiz ini hanya berisi essay — item analysis butuh soal pilihan ganda.
+              This quiz only has essay questions — item analysis needs multiple-choice items.
             </p>
           </div>
         ) : (

@@ -22,6 +22,7 @@ import {
   BellRing,
   Sparkles,
   Layers,
+  PackageOpen,
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -36,6 +37,7 @@ import { PushAdmin } from './PushAdmin';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { SubmissionsPublic } from './SubmissionsPublic';
 import { Tracks } from './Tracks';
+import { BundleBuilder } from './BundleBuilder';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -82,6 +84,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'tracks', label: 'Tracks', icon: Layers },
           { id: 'library', label: 'Files', icon: FolderOpen },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
+          { id: 'bundles', label: 'Bundles', icon: PackageOpen },
           { id: 'modules', label: 'Modules', icon: Library },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
           { id: 'results', label: 'Submissions', icon: BarChart3 },
@@ -314,6 +317,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             <Catalog store={store} onStartTest={() => setActiveTab('test')} />
           ) : activeTab === 'tracks' ? (
             <Tracks store={store} />
+          ) : activeTab === 'bundles' ? (
+            <BundleBuilder store={store} />
           ) : activeTab === 'library' ? (
             <FileManager store={store} />
           ) : activeTab === 'custom-test' ? (

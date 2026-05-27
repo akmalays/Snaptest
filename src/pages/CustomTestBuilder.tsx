@@ -271,7 +271,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
               onChange={(e) => setTrackId(e.target.value || null)}
               className="input-field"
             >
-              <option value="">— Tanpa kategori —</option>
+              <option value="">— No track —</option>
               {tracks.map((t) => (
                 <option key={t.id} value={t.id} disabled={!t.isEnabled}>
                   {t.icon ? `${t.icon} ` : ''}
@@ -281,7 +281,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
               ))}
             </select>
             <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
-              Quiz akan tampil di catalog dengan filter kategori ini.
+              The quiz will appear in the catalog under this category filter.
             </p>
           </div>
         )}
@@ -309,8 +309,8 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
                 </Badge>
               </div>
               <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
-                Saat aktif, tes ini langsung muncul di catalog dan bisa dikerjakan
-                kapan saja oleh user.
+                When on, this test appears in the catalog right away and users
+                can take it any time.
               </p>
             </div>
           </label>

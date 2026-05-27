@@ -152,10 +152,10 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
             </span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text)] mt-2">
-            Pilih try out
+            Pick a tryout
           </h1>
           <p className="text-sm text-[var(--color-text-muted)]">
-            Daftar gratis dan langsung kerjakan tryout CPNS, BUMN, dan lainnya.
+            Sign up free and start practicing CPNS, BUMN, BPS and more.
           </p>
         </div>
 
@@ -233,13 +233,13 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
           {isCatalogSignup ? (
             <>
               <p className="text-xs text-[var(--color-text-dim)] uppercase tracking-wide">
-                Daftar ke
+                Sign up to
               </p>
               <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text)]">
                 {pickedOrg?.name}
               </h1>
               <p className="text-sm text-[var(--color-text-muted)]">
-                Buat akun untuk mulai mengerjakan try out.
+                Create an account to start working on tryouts.
               </p>
             </>
           ) : (

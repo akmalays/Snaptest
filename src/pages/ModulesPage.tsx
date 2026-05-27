@@ -331,7 +331,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
               active={trackFilter === 'untagged'}
               onClick={() => setTrackFilter('untagged')}
             >
-              Lainnya
+              Other
             </FilterChip>
           )}
         </div>

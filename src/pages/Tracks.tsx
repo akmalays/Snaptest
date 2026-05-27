@@ -114,7 +114,7 @@ export function Tracks({ store }: { store: ReturnType<typeof useStore> }) {
             Tracks
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Atur kategori tes seperti CPNS, BUMN, BPS, dan lainnya.
+            Set up test categories like CPNS, BUMN, BPS, and so on.
           </p>
         </div>
         <Button onClick={() => setCreatingOpen(true)}>
@@ -142,7 +142,7 @@ export function Tracks({ store }: { store: ReturnType<typeof useStore> }) {
           <Sparkles className="w-5 h-5 text-[var(--color-text-subtle)] mx-auto mb-3" />
           <p className="text-sm text-[var(--color-text-muted)] mb-1">No tracks yet</p>
           <p className="text-xs text-[var(--color-text-dim)] mb-4">
-            Bikin track pertama untuk mengelompokkan tes kamu.
+            Create your first track to organize tests by category.
           </p>
           <Button variant="secondary" onClick={() => setCreatingOpen(true)}>
             <Plus className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export function Tracks({ store }: { store: ReturnType<typeof useStore> }) {
         title="Delete track?"
         description={
           deleteTarget
-            ? `"${deleteTarget.name}" akan dihapus. Quiz di dalamnya akan jadi tanpa kategori.`
+            ? `"${deleteTarget.name}" will be deleted. Quizzes inside will become uncategorized.`
             : ''
         }
         confirmText="Delete"
@@ -412,8 +412,8 @@ function TrackFormModal({
       title={existing ? 'Edit track' : 'New track'}
       description={
         existing
-          ? 'Update nama, deskripsi, atau styling track ini.'
-          : 'Buat kategori baru, misalnya: BUMN 2026, PPPK Tenaga Teknis, dll.'
+          ? 'Update the name, description, or styling for this track.'
+          : 'Create a new category, e.g. BUMN 2026, PPPK Tenaga Teknis, etc.'
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -441,7 +441,7 @@ function TrackFormModal({
             className="font-mono text-sm"
           />
           <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
-            Identifier URL-friendly. Tidak ditampilkan ke user.
+            URL-friendly identifier. Not shown to end users.
           </p>
         </div>
 
@@ -452,7 +452,7 @@ function TrackFormModal({
             className="input-field min-h-[60px] resize-y leading-relaxed"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Deskripsi singkat track ini"
+            placeholder="Short description of this track"
           />
         </div>
 

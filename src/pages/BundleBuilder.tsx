@@ -89,8 +89,8 @@ export function BundleBuilder({ store }: { store: ReturnType<typeof useStore> })
             Test Bundles
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Ujian multi-section seperti CPNS Try Out: gabungan beberapa quiz
-            dengan timer per section.
+            Multi-section assessments like CPNS Try Out: a chain of quizzes,
+            each with its own timer.
           </p>
         </div>
         <Button onClick={() => setCreatingOpen(true)}>
@@ -112,7 +112,7 @@ export function BundleBuilder({ store }: { store: ReturnType<typeof useStore> })
             Belum ada bundle
           </p>
           <p className="text-xs text-[var(--color-text-dim)] mb-4">
-            Bikin bundle pertama: pilih quiz yang sudah ada sebagai section.
+            Build your first bundle by composing existing quizzes as sections.
           </p>
           <Button variant="secondary" onClick={() => setCreatingOpen(true)}>
             <Plus className="w-3.5 h-3.5" />
@@ -571,7 +571,7 @@ function BundleFormModal({
               onChange={(e) => setTrackId(e.target.value || null)}
               className="input-field"
             >
-              <option value="">— Tanpa kategori —</option>
+              <option value="">— No track —</option>
               {tracks.map((t) => (
                 <option key={t.id} value={t.id} disabled={!t.isEnabled}>
                   {t.name}
@@ -599,7 +599,7 @@ function BundleFormModal({
             className="input-field min-h-[60px] resize-y leading-relaxed"
             value={rules}
             onChange={(e) => setRules(e.target.value)}
-            placeholder="Aturan yang ditampilkan ke user sebelum mulai"
+            placeholder="Rules shown to the user before they begin"
           />
         </div>
 
@@ -629,7 +629,7 @@ function BundleFormModal({
           {sections.length === 0 ? (
             <div className="surface p-6 text-center">
               <p className="text-xs text-[var(--color-text-muted)]">
-                Belum ada section. Klik &ldquo;Add section&rdquo; untuk pilih quiz.
+                No sections yet. Click &ldquo;Add section&rdquo; to pick a quiz.
               </p>
             </div>
           ) : (
@@ -661,13 +661,13 @@ function BundleFormModal({
           />
           <ToggleCard
             label="Allow retake"
-            description="User boleh ulang setelah selesai"
+            description="Users can take it again after finishing"
             checked={allowRetake}
             onChange={setAllowRetake}
           />
           <ToggleCard
             label="Published"
-            description="Tampil di catalog user"
+            description="Visible in the user catalog"
             checked={isPublished}
             onChange={setIsPublished}
           />
@@ -694,7 +694,7 @@ function BundleFormModal({
       >
         {availableQuizzes.length === 0 ? (
           <p className="text-sm text-[var(--color-text-muted)] text-center py-8">
-            Belum ada quiz di workspace. Bikin quiz dulu di Builder.
+            No quizzes in this workspace yet. Create one in the Builder first.
           </p>
         ) : (
           <div className="space-y-1 max-h-[60vh] overflow-y-auto">
@@ -784,7 +784,7 @@ function SectionRow({
               {String(index + 1).padStart(2, '0')}
             </span>
             <p className="text-sm text-[var(--color-text)] truncate flex-1">
-              {quiz?.title || 'Quiz tidak ditemukan'}
+              {quiz?.title || 'Quiz not found'}
             </p>
             <span className="text-xs text-[var(--color-text-dim)] tabular-nums">
               {quiz?.questionCount ?? 0} soal
