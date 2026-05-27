@@ -1,11 +1,11 @@
 {
-  "name": "Snaptest - Digital Assessment System",
+  "name": "Snaptest — Digital Assessment",
   "short_name": "Snaptest",
-  "description": "Multi-tenant digital assessment platform for schools",
+  "description": "Digital assessment platform for schools and Career Prep tryouts (CPNS, BUMN, BPS, PPPK).",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#3b82f6",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
   "orientation": "portrait-primary",
   "icons": [
     {
@@ -63,9 +63,9 @@
       "sizes": "512x512",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Snaptest Dashboard"
+      "label": "Snaptest"
     }
   ],
   "categories": ["education", "productivity"],
-  "lang": "id"
+  "lang": "en"
 }

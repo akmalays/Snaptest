@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Background — solid dark to match Snaptest's brand surface -->
+  <rect width="512" height="512" rx="96" fill="#0a0a0b"/>
+
+  <!-- Outer chevron, opens to the right -->
+  <path
+    d="M170 110 L330 256 L170 402"
+    fill="none"
+    stroke="#f4f4f5"
+    stroke-width="56"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Inner check tick, sits inside the chevron -->
+  <path
+    d="M236 280 L292 332 L412 192"
+    fill="none"
+    stroke="#f4f4f5"
+    stroke-width="56"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    opacity="0.55"
+  />
+</svg>

@@ -19,6 +19,7 @@ import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { useProctor, ProctorEvent } from '../hooks/useProctor';
 import { ProctorBanner } from '../components/proctor/ProctorBanner';
 import { ProctorGate } from '../components/proctor/ProctorGate';
+import { LogoMark } from '../components/Logo';
 
 const PROCTOR_THRESHOLD = 3;
 
@@ -539,7 +540,7 @@ export function StudentTest({
         </button>
 
         <div className="hidden md:flex items-center gap-2 min-w-0 max-w-md">
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--color-text)] shrink-0" />
+          <LogoMark className="w-3.5 h-3.5 text-[var(--color-text)] shrink-0" />
           <p className="text-sm font-medium text-[var(--color-text)] truncate">
             {activeTest.title}
           </p>

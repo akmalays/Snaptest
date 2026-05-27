@@ -38,6 +38,7 @@ import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { SubmissionsPublic } from './SubmissionsPublic';
 import { Tracks } from './Tracks';
 import { BundleBuilder } from './BundleBuilder';
+import { Logo } from '../components/Logo';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
@@ -160,12 +161,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       >
         {/* Brand */}
         <div className="h-14 px-5 flex items-center justify-between border-b border-[var(--color-border)]">
-          <div className="flex items-center gap-2">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--color-text)]" />
-            <span className="text-[13px] font-semibold tracking-tight text-[var(--color-text)]">
-              Snaptest
-            </span>
-          </div>
+          <Logo />
           <button
             className="md:hidden p-1 text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
             onClick={() => setIsMobileMenuOpen(false)}
@@ -269,10 +265,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             </button>
 
             <div className="md:hidden flex items-center gap-2">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--color-text)]" />
-              <span className="text-sm font-semibold tracking-tight text-[var(--color-text)]">
-                Snaptest
-              </span>
+              <Logo />
             </div>
 
             <div className="hidden md:block relative w-80 max-w-full">

@@ -11,6 +11,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/useToast';
 import { Button, Input, Label } from '../components/ui';
+import { Logo } from '../components/Logo';
 
 interface LoginProps {
   onLogin: (user: User) => void;
@@ -223,12 +224,7 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
 
       {/* Brand + heading */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--color-text)]" />
-          <span className="text-[13px] font-semibold tracking-tight text-[var(--color-text)]">
-            Snaptest
-          </span>
-        </div>
+        <Logo />
         <div className="space-y-1">
           {isCatalogSignup ? (
             <>

@@ -422,7 +422,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
                       onChange={(e) =>
                         handleSetTrack(module, e.target.value || null)
                       }
-                      className="text-[10px] h-7 px-1.5 rounded border border-[var(--color-border)] bg-[var(--color-surface-1)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-2)] focus:outline-none focus:border-[var(--color-border-strong)]"
+                      className="input-field h-7 text-[10px] px-2 pr-7 bg-[var(--color-surface-1)]"
                       title="Set track"
                     >
                       <option value="">— Untagged —</option>
