@@ -5,6 +5,7 @@ import { useTracks } from '../hooks/useTracks';
 import { useTestBundles } from '../hooks/useTestBundles';
 import { supabase } from '../lib/supabase';
 import { Button, Input, Label, Badge } from '../components/ui';
+import { Select } from '../components/ui/Select';
 import { Modal } from '../components/modal/Modal';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import {
@@ -548,7 +549,7 @@ function BundleFormModal({
       isOpen={isOpen}
       onClose={onClose}
       title={existing ? 'Edit bundle' : 'New bundle'}
-      description="Susun beberapa quiz menjadi satu ujian multi-section."
+      description="Compose multiple quizzes into a single multi-section assessment."
       maxWidth="3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -565,19 +566,26 @@ function BundleFormModal({
           </div>
           <div>
             <Label htmlFor="bundle-track">Track</Label>
-            <select
-              id="bundle-track"
+            <Select
               value={trackId ?? ''}
-              onChange={(e) => setTrackId(e.target.value || null)}
-              className="input-field"
-            >
-              <option value="">— No track —</option>
-              {tracks.map((t) => (
-                <option key={t.id} value={t.id} disabled={!t.isEnabled}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setTrackId(v || null)}
+              options={[
+                { value: '', label: 'No track' },
+                ...tracks
+                  .filter((t) => t.isEnabled)
+                  .map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                    icon: t.icon ? (
+                      <TrackIcon
+                        value={t.icon}
+                        color={t.color}
+                        className="w-3.5 h-3.5"
+                      />
+                    ) : undefined,
+                  })),
+              ]}
+            />
           </div>
         </div>
 

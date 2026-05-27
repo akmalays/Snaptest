@@ -3,6 +3,8 @@ import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { useTracks } from '../hooks/useTracks';
 import { Button, Input, Label, Badge } from '../components/ui';
+import { Select } from '../components/ui/Select';
+import { TrackIcon } from '../components/IconPicker';
 import {
   Trash2,
   Type,
@@ -265,21 +267,26 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         {orgType !== 'school' && tracks.length > 0 && (
           <div>
             <Label htmlFor="track">Track</Label>
-            <select
-              id="track"
+            <Select
               value={trackId ?? ''}
-              onChange={(e) => setTrackId(e.target.value || null)}
-              className="input-field"
-            >
-              <option value="">— No track —</option>
-              {tracks.map((t) => (
-                <option key={t.id} value={t.id} disabled={!t.isEnabled}>
-                  {t.icon ? `${t.icon} ` : ''}
-                  {t.name}
-                  {!t.isEnabled ? ' (hidden)' : ''}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setTrackId(v || null)}
+              options={[
+                { value: '', label: 'No track' },
+                ...tracks
+                  .filter((t) => t.isEnabled)
+                  .map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                    icon: t.icon ? (
+                      <TrackIcon
+                        value={t.icon}
+                        color={t.color}
+                        className="w-3.5 h-3.5"
+                      />
+                    ) : undefined,
+                  })),
+              ]}
+            />
             <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
               The quiz will appear in the catalog under this category filter.
             </p>
