@@ -70,9 +70,10 @@ export function SettingsPage({ store }: { store: ReturnType<typeof useStore> }) 
     }
   };
 
-  const copySchoolCode = () => {
-    if (currentUser?.schoolId) {
-      navigator.clipboard.writeText(currentUser.schoolId);
+  const copyOrganizationCode = () => {
+    const code = currentUser?.organizationCode || currentUser?.organizationId;
+    if (code) {
+      navigator.clipboard.writeText(code);
       setCopied(true);
       toast({ type: 'success', title: 'Code copied' });
       setTimeout(() => setCopied(false), 1500);
@@ -130,30 +131,39 @@ export function SettingsPage({ store }: { store: ReturnType<typeof useStore> }) 
         </form>
       </Section>
 
-      {/* School */}
+      {/* Workspace */}
       <Section
-        title="School"
+        title="Workspace"
         description={
           currentUser?.role === 'admin'
-            ? 'Share this code with students so they can join your school.'
-            : 'You belong to this school.'
+            ? 'Share this code so others can join your workspace.'
+            : 'You belong to this workspace.'
         }
       >
         <div className="space-y-4">
           <div>
-            <Label>Institution</Label>
-            <Input value={currentUser?.schoolName || 'Not affiliated'} disabled />
+            <Label>Organization</Label>
+            <Input
+              value={currentUser?.organizationName || 'Not affiliated'}
+              disabled
+            />
           </div>
 
           <div>
-            <Label>School code</Label>
+            <Label>Join code</Label>
             <div className="flex gap-2">
               <Input
-                value={currentUser?.schoolId || ''}
+                value={
+                  currentUser?.organizationCode || currentUser?.organizationId || ''
+                }
                 disabled
                 className="font-mono text-xs"
               />
-              <Button variant="secondary" onClick={copySchoolCode} type="button">
+              <Button
+                variant="secondary"
+                onClick={copyOrganizationCode}
+                type="button"
+              >
                 {copied ? (
                   <Check className="w-3.5 h-3.5 text-[var(--color-success)]" />
                 ) : (

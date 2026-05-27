@@ -36,7 +36,15 @@ const EVENT_LABELS: Record<ProctorEvent['type'], string> = {
   'network-offline': 'Lost network',
 };
 
-export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
+export function StudentTest({
+  store,
+  onBackToCatalog,
+}: {
+  store: ReturnType<typeof useStore>;
+  /** When provided, the post-submit screen offers a "back to catalog" CTA.
+   *  Used by public-org/catalog mode where users pick the test themselves. */
+  onBackToCatalog?: () => void;
+}) {
   const { activeTest } = store;
   const [testStarted, setTestStarted] = useState(false);
   const [testCompleted, setTestCompleted] = useState(false);
@@ -51,6 +59,7 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const rulesRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const isAdmin = store.currentUser?.role === 'admin';
+  const isCatalogMode = !!onBackToCatalog;
   // Admins previewing the test should never trigger the proctor.
   const proctorEnabled = !!activeTest?.proctorMode && testStarted && !isAdmin;
 
@@ -248,6 +257,23 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
 
   // ─── State 2: no active test ────────────────────────────────
   if (!activeTest) {
+    if (isCatalogMode) {
+      return (
+        <div className="max-w-md mx-auto py-16 text-center fade-in">
+          <Clock className="w-5 h-5 text-[var(--color-text-subtle)] mx-auto mb-4" />
+          <h2 className="text-base font-semibold text-[var(--color-text)] mb-2">
+            Pilih tes dari catalog
+          </h2>
+          <p className="text-sm text-[var(--color-text-muted)] leading-relaxed mb-6">
+            Kamu belum memilih tes. Buka catalog untuk mulai.
+          </p>
+          <Button onClick={onBackToCatalog} variant="secondary">
+            Buka catalog
+          </Button>
+        </div>
+      );
+    }
+
     return (
       <div className="max-w-md mx-auto py-16 text-center fade-in">
         <Clock className="w-5 h-5 text-[var(--color-text-subtle)] mx-auto mb-4" />
@@ -265,7 +291,48 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
   const currentQuestion = activeTest.questions[currentQuestionIndex];
 
   // ─── State 3: already submitted ─────────────────────────────
+  // School mode: hard block (one shot only).
+  // Catalog mode: soft notice + offer retake (consumers can retake try outs).
   if (hasTaken && !testCompleted) {
+    if (isCatalogMode) {
+      return (
+        <div className="max-w-md mx-auto py-16 fade-in space-y-4">
+          <div className="surface p-6 space-y-3">
+            <div className="flex items-start gap-3">
+              <Check className="w-4 h-4 text-[var(--color-success)] mt-0.5 shrink-0" />
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--color-text)]">
+                  Sudah pernah dikerjakan
+                </h2>
+                <p className="text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                  Kamu pernah menyelesaikan &ldquo;{activeTest.title}&rdquo;. Boleh
+                  mencoba lagi untuk memperbaiki skor.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              onClick={onBackToCatalog}
+              className="flex-1"
+            >
+              Catalog
+            </Button>
+            <Button
+              onClick={() => {
+                // Allow retake — reset local block flag and let pre-test screen render.
+                setHasTaken(false);
+              }}
+              className="flex-1"
+            >
+              Coba lagi
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="max-w-md mx-auto py-16 fade-in">
         <div className="surface p-6 space-y-3">
@@ -350,11 +417,17 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
         )}
 
         <Button
-          onClick={() => store.setActiveTest(null)}
+          onClick={() => {
+            if (isCatalogMode && onBackToCatalog) {
+              onBackToCatalog();
+            } else {
+              store.setActiveTest(null);
+            }
+          }}
           variant="secondary"
           className="w-full"
         >
-          Back to dashboard
+          {isCatalogMode ? 'Try another test' : 'Back to dashboard'}
         </Button>
       </div>
     );
@@ -718,23 +791,35 @@ export function StudentTest({ store }: { store: ReturnType<typeof useStore> }) {
         onClose={() => setIsExitModalOpen(false)}
         onConfirm={async () => {
           setIsExitModalOpen(false);
-          const isAdmin = store.currentUser?.role === 'admin';
-          if (!isAdmin) {
-            setTestStarted(false);
-            setCurrentQuestionIndex(0);
-          } else {
+          if (isAdmin) {
+            // Live mode admin → ends the activated test for everyone
             store.setActiveTest(null);
+            return;
+          }
+          // Reset local progress
+          setTestStarted(false);
+          setCurrentQuestionIndex(0);
+          if (isCatalogMode && onBackToCatalog) {
+            // Catalog: clear the picked quiz and bounce back to catalog
+            store.setActiveTest(null);
+            onBackToCatalog();
           }
         }}
         title={
-          store.currentUser?.role === 'admin' ? 'End test for everyone?' : 'Exit test?'
+          isAdmin
+            ? 'End test for everyone?'
+            : isCatalogMode
+            ? 'Exit and discard progress?'
+            : 'Exit test?'
         }
         description={
-          store.currentUser?.role === 'admin'
+          isAdmin
             ? 'This will deactivate the test for all students in your school.'
+            : isCatalogMode
+            ? 'Your progress will be lost. You can start again from the catalog.'
             : 'Your answers won\u2019t be submitted. You can resume from the start screen.'
         }
-        confirmText={store.currentUser?.role === 'admin' ? 'End test' : 'Exit'}
+        confirmText={isAdmin ? 'End test' : 'Exit'}
         cancelText="Stay"
         type="danger"
       />

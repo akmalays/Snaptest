@@ -648,7 +648,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
         file_type: file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'doc',
         file_size: file.size,
         author_id: currentUser?.id,
-        school_id: currentUser?.schoolId,
+        organization_id: currentUser?.organizationId,
       });
       if (error) throw error;
       toast({
@@ -749,7 +749,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             created_by: userId,
             description: `Generated from ${activeFileName || 'manual edit'}`,
             folder_id: currentQuizFolderId,
-            school_id: currentUser?.schoolId,
+            organization_id: currentUser?.organizationId,
           })
           .select()
           .single();

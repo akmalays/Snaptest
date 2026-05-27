@@ -74,7 +74,7 @@ export function useNotifications(userId: string | undefined) {
   // Helper: create a notification (called from app logic)
   const createNotification = useCallback(async (params: {
     user_id: string;
-    school_id: string;
+    organization_id: string;
     type: Notification['type'];
     title: string;
     message: string;

@@ -11,5 +11,6 @@
   },
   "[javascriptreact]": {
     "editor.defaultFormatter": null
-  }
+  },
+  "typescript.autoClosingTags": false
 }

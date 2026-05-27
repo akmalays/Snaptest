@@ -56,7 +56,7 @@ export function AdminDashboard({
   const [activeStudentCount, setActiveStudentCount] = useState(0);
 
   const fetchDashboardData = useCallback(async () => {
-    if (!currentUser?.schoolId) return;
+    if (!currentUser?.organizationId) return;
     setLoading(true);
     try {
       const todayStart = new Date();
@@ -138,7 +138,7 @@ export function AdminDashboard({
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.schoolId]);
+  }, [currentUser?.organizationId]);
 
   useEffect(() => {
     fetchDashboardData();

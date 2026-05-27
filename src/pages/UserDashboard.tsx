@@ -124,7 +124,7 @@ export function UserDashboard({ store }: { store: ReturnType<typeof useStore> })
           </p>
         </div>
         <p className="text-xs text-[var(--color-text-dim)]">
-          {currentUser?.schoolName}
+          {currentUser?.organizationName}
         </p>
       </div>
 

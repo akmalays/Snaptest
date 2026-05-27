@@ -25,6 +25,15 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
   const [duration, setDuration] = useState('20');
   const [rules, setRules] = useState('1. No cheating.\n2. System auto-submits.');
   const [proctorMode, setProctorMode] = useState(false);
+  // Segment defaults to the org's natural segment. School orgs only see one
+  // option; public orgs (e.g. CPNS Tryout) get a real choice.
+  const orgType = currentUser?.organizationType ?? 'school';
+  const defaultSegment = orgType === 'school' ? 'school' : 'cpns';
+  const [segment, setSegment] = useState<'school' | 'cpns' | 'umum'>(defaultSegment);
+  // Public orgs run in catalog mode → publish quizzes by default so they show
+  // up in the catalog immediately. School orgs use the live "Activate" flow
+  // and don't need this flag.
+  const [isPublished, setIsPublished] = useState(orgType === 'public');
   const [questions, setQuestions] = useState<Partial<Question>[]>([
     {
       id: '1',
@@ -114,8 +123,10 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           title,
           created_by: userId,
           description: 'Custom Created Quiz',
-          school_id: currentUser?.schoolId,
+          organization_id: currentUser?.organizationId,
           proctor_mode: proctorMode,
+          segment,
+          is_published: isPublished,
         })
         .select()
         .single();
@@ -143,6 +154,8 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
         durationSeconds: parseInt(duration) * 60,
         rules,
         proctorMode,
+        segment,
+        isPublished,
         createdAt: Date.now(),
       };
       saveQuiz(fullQuiz);
@@ -246,6 +259,71 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
             onChange={(e) => setRules(e.target.value)}
           />
         </div>
+
+        {/* Segment selector — only meaningful for non-school orgs */}
+        {orgType !== 'school' && (
+          <div>
+            <Label htmlFor="segment">Segment</Label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { value: 'cpns', label: 'CPNS' },
+                  { value: 'umum', label: 'Umum' },
+                  { value: 'school', label: 'Sekolah' },
+                ] as const
+              ).map((opt) => {
+                const selected = segment === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setSegment(opt.value)}
+                    className={`px-3 py-2 rounded-md border text-sm transition-colors ${
+                      selected
+                        ? 'bg-[var(--color-surface-2)] border-[var(--color-border-strong)] text-[var(--color-text)]'
+                        : 'bg-[var(--color-surface-1)] border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-[var(--color-text-dim)] mt-1.5">
+              Quizzes are filtered by segment in the question bank.
+            </p>
+          </div>
+        )}
+
+        {/* Catalog publish toggle — only relevant for non-school orgs */}
+        {orgType !== 'school' && (
+          <label
+            htmlFor="publish-toggle"
+            className="flex items-start gap-3 p-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]/40 cursor-pointer hover:border-[var(--color-border-strong)] transition-colors"
+          >
+            <input
+              id="publish-toggle"
+              type="checkbox"
+              checked={isPublished}
+              onChange={(e) => setIsPublished(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[var(--color-text)]"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-medium text-[var(--color-text)]">
+                  Publish to catalog
+                </span>
+                <Badge variant={isPublished ? 'success' : 'muted'}>
+                  {isPublished ? 'Live' : 'Draft'}
+                </Badge>
+              </div>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                Saat aktif, tes ini langsung muncul di catalog dan bisa dikerjakan
+                kapan saja oleh user.
+              </p>
+            </div>
+          </label>
+        )}
 
         {/* Proctor mode toggle */}
         <label

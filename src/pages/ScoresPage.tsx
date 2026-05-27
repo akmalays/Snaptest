@@ -82,12 +82,16 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
   const [renameValue, setRenameValue] = useState('');
 
   const [expandedQuizId, setExpandedQuizId] = useState<string | null>(null);
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchData();
   }, []);
 
   const fetchData = async () => {
+    setPageLoading(true);
+    setPageError(null);
     try {
       const { data: folderData } = await supabase
         .from('quiz_folders')
@@ -104,9 +108,17 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         )
         .order('completed_at', { ascending: false });
       if (error) throw error;
-      setAttempts(attemptData || []);
+
+      // Defensive: skip rows whose joined records didn't load (e.g. orphaned
+      // attempts whose quiz or student is no longer accessible under RLS).
+      // This prevents the page from crashing when rendering stale data.
+      const safe = (attemptData || []).filter((a: any) => a.quiz && a.student);
+      setAttempts(safe);
     } catch (err: any) {
-      console.error('Fetch error:', err.message);
+      console.error('Fetch error:', err);
+      setPageError(err.message || 'Failed to load submissions.');
+    } finally {
+      setPageLoading(false);
     }
   };
 
@@ -241,10 +253,10 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
 
       await supabase.from('notifications').insert({
         user_id: selectedAttempt.student_id ?? data[0]?.student_id,
-        school_id: currentUser?.schoolId,
+        organization_id: currentUser?.organizationId,
         type: 'graded',
         title: 'Your results are ready',
-        message: `Your submission for "${selectedAttempt.quiz.title}" has been graded. Final score: ${finalScore}%.`,
+        message: `Your submission for "${selectedAttempt.quiz?.title || 'a quiz'}" has been graded. Final score: ${finalScore}%.`,
       });
 
       toast({
@@ -323,8 +335,14 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
   > = filteredByQuery.reduce(
     (acc, attempt) => {
       const quizId = attempt.quiz_id;
+      // Skip orphaned attempts whose quiz disappeared (different org, deleted, etc.)
+      if (!quizId || !attempt.quiz) return acc;
       if (!acc[quizId]) {
-        acc[quizId] = { quizId, title: attempt.quiz.title, attempts: [] };
+        acc[quizId] = {
+          quizId,
+          title: attempt.quiz.title || 'Untitled',
+          attempts: [],
+        };
       }
       acc[quizId].attempts.push(attempt);
       return acc;
@@ -342,6 +360,24 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
     const totalQ = selectedAttempt.total_questions || 1;
     return Math.round(((mcqCorrect + essayTotal / 100) / totalQ) * 100);
   };
+
+  if (pageError) {
+    return (
+      <div className="max-w-md mx-auto py-16 fade-in">
+        <div className="surface p-6 space-y-3">
+          <p className="text-sm font-semibold text-[var(--color-danger)]">
+            Couldn&apos;t load submissions
+          </p>
+          <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+            {pageError}
+          </p>
+          <Button variant="secondary" size="sm" onClick={fetchData}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 fade-in">
@@ -558,7 +594,7 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                                       {idx + 1}
                                     </span>
                                     <span className="flex-1 text-sm text-[var(--color-text)] truncate">
-                                      {a.student.full_name}
+                                      {a.student?.full_name || 'Unknown'}
                                     </span>
                                     <span
                                       className={`text-sm font-semibold tabular-nums ${
@@ -583,11 +619,11 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
                               className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--color-surface-2)]/50 transition-colors"
                             >
                               <div className="w-7 h-7 rounded-full bg-[var(--color-surface-2)] border border-[var(--color-border)] flex items-center justify-center text-[11px] font-medium text-[var(--color-text-muted)] shrink-0">
-                                {attempt.student.full_name.charAt(0).toUpperCase()}
+                                {(attempt.student?.full_name || '?').charAt(0).toUpperCase()}
                               </div>
                               <div className="flex-1 min-w-0">
                                 <p className="text-sm font-medium text-[var(--color-text)] truncate">
-                                  {attempt.student.full_name}
+                                  {attempt.student?.full_name || 'Unknown'}
                                 </p>
                                 <p className="text-xs text-[var(--color-text-dim)] mt-0.5">
                                   {new Date(attempt.completed_at).toLocaleDateString(
@@ -675,8 +711,8 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
       <Modal
         isOpen={isGradingModalOpen}
         onClose={() => setIsGradingModalOpen(false)}
-        title={selectedAttempt ? `Review · ${selectedAttempt.student.full_name}` : 'Review'}
-        description={selectedAttempt?.quiz.title}
+        title={selectedAttempt ? `Review · ${selectedAttempt.student?.full_name || 'Unknown'}` : 'Review'}
+        description={selectedAttempt?.quiz?.title}
         maxWidth="2xl"
       >
         <div className="space-y-5">

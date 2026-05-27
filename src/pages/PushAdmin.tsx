@@ -24,21 +24,21 @@ export function PushAdmin({ store }: { store: ReturnType<typeof useStore> }) {
       });
       return;
     }
-    if (!currentUser?.schoolId) return;
+    if (!currentUser?.organizationId) return;
 
     setIsSending(true);
     try {
       const { data: users, error: fetchError } = await supabase
         .from('profiles')
         .select('id')
-        .eq('school_id', currentUser.schoolId);
+        .eq('organization_id', currentUser.organizationId);
       if (fetchError) throw fetchError;
 
       if (!users || users.length === 0) {
         toast({
           type: 'error',
           title: 'No users found',
-          description: 'There are no users in your school yet.',
+          description: 'There are no users in your workspace yet.',
         });
         setIsSending(false);
         return;
@@ -48,7 +48,7 @@ export function PushAdmin({ store }: { store: ReturnType<typeof useStore> }) {
 
       const notifs = userIds.map((uid) => ({
         user_id: uid,
-        school_id: currentUser.schoolId,
+        organization_id: currentUser.organizationId,
         type,
         title,
         message,
@@ -117,7 +117,7 @@ export function PushAdmin({ store }: { store: ReturnType<typeof useStore> }) {
         <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
           Reaches everyone in{' '}
           <span className="text-[var(--color-text)] font-medium">
-            {currentUser?.schoolName || 'your school'}
+            {currentUser?.organizationName || 'your workspace'}
           </span>
           . In-app and browser push notifications are sent.
         </p>

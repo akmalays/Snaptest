@@ -6,6 +6,7 @@ import { FileManager } from './FileManager';
 import { StudentTest } from './StudentTest';
 import { SettingsPage } from './SettingsPage';
 import { ScoresPage } from './ScoresPage';
+import { Catalog } from './Catalog';
 import {
   LayoutDashboard,
   FolderOpen,
@@ -19,6 +20,7 @@ import {
   Menu,
   X,
   BellRing,
+  Sparkles,
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -30,25 +32,58 @@ import {
 import { useNotifications } from '../hooks/useNotifications';
 import { PushNotificationToggle } from '../components/PushNotificationToggle';
 import { PushAdmin } from './PushAdmin';
+import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, logout } = store;
   if (!currentUser) return null;
 
-  const [activeTab, setActiveTab] = useState(
-    currentUser.role === 'admin' ? 'dashboard' : 'test',
-  );
+  const isAdmin = currentUser.role === 'admin';
+  const isPublicOrg = currentUser.organizationType === 'public';
+
+  // Default landing tab depends on context:
+  //  - admin → dashboard
+  //  - school student → active test (live mode)
+  //  - public catalog member → catalog (always-on)
+  const defaultTab = isAdmin
+    ? 'dashboard'
+    : isPublicOrg
+    ? 'catalog'
+    : 'test';
+
+  const [activeTab, setActiveTab] = useState(defaultTab);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  // When the user switches workspace, reset to that workspace's natural tab
+  // so they don't land on a tab that doesn't exist in the new context
+  // (e.g. a school admin's "Active test" tab when they switch to CPNS).
+  React.useEffect(() => {
+    setActiveTab(defaultTab);
+    // We intentionally watch the active membership only — reset on workspace
+    // switch, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser.activeMembershipId]);
 
   const { notifications, unreadCount, markAllAsRead, markAsRead } = useNotifications(
     currentUser.id,
   );
 
-  const menuItems =
-    currentUser.role === 'admin'
+  // Sidebar navigation differs by role × org type. Public org members see the
+  // catalog; school admins see the legacy management menu; etc.
+  const menuItems = isAdmin
+    ? isPublicOrg
       ? [
+          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'library', label: 'Files', icon: FolderOpen },
+          { id: 'custom-test', label: 'Builder', icon: Presentation },
+          { id: 'catalog', label: 'Catalog', icon: Sparkles },
+          { id: 'results', label: 'Submissions', icon: BarChart3 },
+          { id: 'push-admin', label: 'Broadcast', icon: BellRing },
+          { id: 'settings', label: 'Settings', icon: Settings },
+        ]
+      : [
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
           { id: 'library', label: 'Files', icon: FolderOpen },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
@@ -58,27 +93,45 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'push-admin', label: 'Broadcast', icon: BellRing },
           { id: 'settings', label: 'Settings', icon: Settings },
         ]
-      : [
-          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-          { id: 'test', label: 'Active test', icon: PlayCircle },
-          { id: 'modules', label: 'Modules', icon: Library },
-          { id: 'settings', label: 'Settings', icon: Settings },
-        ];
+    : isPublicOrg
+    ? [
+        { id: 'catalog', label: 'Catalog', icon: Sparkles },
+        { id: 'dashboard', label: 'My results', icon: LayoutDashboard },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ]
+    : [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'test', label: 'Active test', icon: PlayCircle },
+        { id: 'modules', label: 'Modules', icon: Library },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ];
 
-  const mobileMenu =
-    currentUser.role === 'admin'
+  const mobileMenu = isAdmin
+    ? isPublicOrg
       ? [
+          { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
+          { id: 'catalog', label: 'Catalog', icon: Sparkles },
+          { id: 'results', label: 'Subs', icon: BarChart3 },
+          { id: 'settings', label: 'Settings', icon: Settings },
+        ]
+      : [
           { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
           { id: 'library', label: 'Files', icon: FolderOpen },
           { id: 'push-admin', label: 'Send', icon: BellRing },
           { id: 'settings', label: 'Settings', icon: Settings },
         ]
-      : [
-          { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
-          { id: 'test', label: 'Test', icon: PlayCircle },
-          { id: 'modules', label: 'Modules', icon: Library },
-          { id: 'settings', label: 'Settings', icon: Settings },
-        ];
+    : isPublicOrg
+    ? [
+        { id: 'catalog', label: 'Catalog', icon: Sparkles },
+        { id: 'dashboard', label: 'Results', icon: LayoutDashboard },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ]
+    : [
+        { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
+        { id: 'test', label: 'Test', icon: PlayCircle },
+        { id: 'modules', label: 'Modules', icon: Library },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ];
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)] flex font-sans text-[var(--color-text)]">
@@ -112,15 +165,21 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           </button>
         </div>
 
-        {/* School label */}
-        {currentUser.schoolName && (
-          <div className="px-5 py-3 border-b border-[var(--color-border)]">
-            <p className="text-[11px] text-[var(--color-text-dim)] mb-0.5">Workspace</p>
-            <p className="text-xs font-medium text-[var(--color-text)] truncate">
-              {currentUser.schoolName}
-            </p>
-          </div>
-        )}
+        {/* Workspace switcher */}
+        <div className="px-3 py-3 border-b border-[var(--color-border)]">
+          <WorkspaceSwitcher
+            memberships={store.memberships}
+            activeMembershipId={currentUser.activeMembershipId}
+            onSwitch={store.switchMembership}
+            onJoin={store.joinOrganization}
+          />
+          {currentUser.organizationType &&
+            currentUser.organizationType !== 'school' && (
+              <p className="text-[10px] text-[var(--color-text-dim)] mt-2 capitalize">
+                {currentUser.organizationType} workspace · role {currentUser.role}
+              </p>
+            )}
+        </div>
 
         <nav className="flex-1 px-3 py-3 overflow-y-auto">
           <p className="text-[11px] font-medium text-[var(--color-text-dim)] px-3 mb-1.5">
@@ -245,6 +304,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             ) : (
               <UserDashboard store={store} />
             )
+          ) : activeTab === 'catalog' ? (
+            <Catalog store={store} onStartTest={() => setActiveTab('test')} />
           ) : activeTab === 'library' ? (
             <FileManager store={store} />
           ) : activeTab === 'custom-test' ? (
@@ -254,7 +315,9 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           ) : activeTab === 'modules' ? (
             <ModulesPage store={store} />
           ) : activeTab === 'test' ? (
-            <StudentTest store={store} />
+            <StudentTest store={store} onBackToCatalog={
+              isPublicOrg ? () => setActiveTab('catalog') : undefined
+            } />
           ) : activeTab === 'push-admin' ? (
             <PushAdmin store={store} />
           ) : activeTab === 'settings' ? (
