@@ -82,6 +82,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'tracks', label: 'Tracks', icon: Layers },
           { id: 'library', label: 'Files', icon: FolderOpen },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
+          { id: 'modules', label: 'Modules', icon: Library },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
           { id: 'results', label: 'Submissions', icon: BarChart3 },
           { id: 'push-admin', label: 'Broadcast', icon: BellRing },
@@ -100,6 +101,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : isPublicOrg
     ? [
         { id: 'catalog', label: 'Catalog', icon: Sparkles },
+        { id: 'modules', label: 'Modules', icon: Library },
         { id: 'dashboard', label: 'My results', icon: LayoutDashboard },
         { id: 'settings', label: 'Settings', icon: Settings },
       ]

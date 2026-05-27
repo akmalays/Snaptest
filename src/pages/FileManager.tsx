@@ -401,11 +401,20 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       reader.readAsDataURL(data);
       const fileBase64 = await base64Promise;
 
+      const orgType = currentUser?.organizationType ?? 'school';
+      const audience: 'school' | 'umum' =
+        orgType === 'public' ? 'umum' : 'school';
+
       const aiQuestions = await generateQuestionsFromText(
         `File name: ${fileName}`,
         questionCount,
         fileBase64,
         data.type,
+        {
+          audience,
+          difficulty: 'mixed',
+          language: 'auto',
+        },
       );
 
       setResults(aiQuestions);

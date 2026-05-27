@@ -1,5 +1,5 @@
-import { GoogleGenAI, Type } from "@google/genai";
-import { Question } from "../types";
+import { GoogleGenAI, Type } from '@google/genai';
+import { Question } from '../types';
 
 let ai: GoogleGenAI | null = null;
 
@@ -7,106 +7,249 @@ export function getAi() {
   if (!ai) {
     const key = import.meta.env.VITE_GEMINI_API_KEY;
     if (!key) {
-      console.warn("VITE_GEMINI_API_KEY missing. AI features will use fallback mock data.");
+      console.warn(
+        'VITE_GEMINI_API_KEY missing. AI features will use fallback mock data.',
+      );
       return null;
     }
-    ai = new GoogleGenAI({ 
+    ai = new GoogleGenAI({
       apiKey: key,
-      apiVersion: "v1beta"
+      apiVersion: 'v1beta',
     });
   }
   return ai;
 }
 
-export async function generateQuestionsFromText(text: string, numQuestions: number = 5, fileData?: string, mimeType?: string): Promise<Question[]> {
+/**
+ * Optional context describing what kind of test we're generating questions for.
+ * The prompt adapts to it: a TWK CPNS question looks very different from a
+ * SMA biology question, and giving the model that hint dramatically improves
+ * relevance and tone.
+ */
+export interface GenerationContext {
+  audience?: 'school' | 'cpns' | 'bumn' | 'bps' | 'pppk' | 'wawancara' | 'umum';
+  trackName?: string;
+  difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
+  language?: 'id' | 'en' | 'auto';
+}
+
+export async function generateQuestionsFromText(
+  text: string,
+  numQuestions: number = 5,
+  fileData?: string,
+  mimeType?: string,
+  context?: GenerationContext,
+): Promise<Question[]> {
   const genAI = getAi();
-  
+
   if (!genAI) {
     return [
       {
         id: `mock_${Date.now()}_1`,
         type: 'multiple-choice',
         text: "Mitochondria sering disebut sebagai 'Powerhouse of the Cell' karena...",
-        options: ["Tempat sintesis protein", "Menghasilkan energi dalam bentuk ATP", "Penyimpanan materi genetik", "Mengatur transportasi sel"],
-        correctAnswerIndex: 1
-      }
+        options: [
+          'Tempat sintesis protein',
+          'Menghasilkan energi dalam bentuk ATP',
+          'Penyimpanan materi genetik',
+          'Mengatur transportasi sel',
+        ],
+        correctAnswerIndex: 1,
+      },
     ];
   }
-  
-  const prompt = `
-    You are an expert educator and assessment specialist. 
-    Analyze the provided text to extract or generate high-quality multiple-choice questions.
 
-    PEDAGOGICAL RULES:
-    1. BLOOM'S TAXONOMY: Mix questions across different levels (Recall, Understanding, and Application).
-    2. DISTRACTOR QUALITY: All 4 options must be plausible.
-    3. NO AMBIGUITY: Each question must have exactly one clearly correct answer.
-    4. CONTEXTUAL INTEGRITY: Use facts from the text.
-    5. CASING & GRAMMAR: Use standard Sentence Case. DO NOT use all-caps for questions or options unless it's a technical acronym (e.g., DNA, NASA).
-
-    OUTPUT FORMAT:
-    Return ONLY a JSON array of objects with this structure:
-    [
-      {
-        "text": "Question text here",
-        "options": ["Option A", "Option B", "Option C", "Option D"],
-        "correctAnswerIndex": 0
-      }
-    ]
-
-    TASK:
-    Generate ${numQuestions} questions.
-    The language of the output MUST match the language of the source text.
-
-    TEXT TO ANALYZE:
-    ${text}
-  `;
+  const prompt = buildPrompt(text, numQuestions, context);
 
   try {
     const parts: any[] = [{ text: prompt }];
-    
+
     if (fileData && mimeType) {
       parts.push({
         inlineData: {
           data: fileData,
-          mimeType: mimeType
-        }
+          mimeType: mimeType,
+        },
       });
     }
 
+    // Use structured output via responseSchema. This forces Gemini to return
+    // valid JSON matching our shape, no markdown fences, no extra commentary.
     const result = await genAI.models.generateContent({
-      model: "models/gemini-2.5-flash",
-      contents: [{ role: "user", parts }]
+      model: 'models/gemini-2.5-flash',
+      contents: [{ role: 'user', parts }],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              text: {
+                type: Type.STRING,
+                description:
+                  'The question stem. Plain prose, no leading numbering, no "1." prefix.',
+              },
+              options: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description:
+                  'Exactly four answer choices (A through D), short and parallel in form.',
+              },
+              correctAnswerIndex: {
+                type: Type.INTEGER,
+                description: 'Zero-based index of the correct option (0-3).',
+              },
+              explanation: {
+                type: Type.STRING,
+                description:
+                  'One-sentence rationale explaining why the correct option is correct.',
+              },
+            },
+            required: ['text', 'options', 'correctAnswerIndex'],
+          },
+        },
+        // Slightly cooler than default to keep questions grounded
+        temperature: 0.6,
+      },
     });
 
-    // Safety check for candidates and text
     const candidates = result.candidates || [];
     const firstCandidate = candidates[0];
     const rawText = firstCandidate?.content?.parts?.[0]?.text;
 
     if (!rawText) {
-      console.warn("Gemini returned empty response:", result);
-      throw new Error("AI returned an empty response. Please try again.");
+      console.warn('Gemini returned empty response:', result);
+      throw new Error('AI returned an empty response. Please try again.');
     }
 
-    // Clean JSON output safely
-    const rawTextString = String(rawText || "");
-    const cleanedText = rawTextString.trim()
+    // With responseMimeType=application/json the output should already be
+    // clean JSON, but strip code fences just in case.
+    const cleaned = String(rawText)
+      .trim()
       .replace(/^```json\n?/, '')
       .replace(/```$/, '')
-      .trim() || "[]";
+      .trim();
 
-    const parsed = JSON.parse(cleanedText);
-    
-    return parsed.map((q: any, index: number) => ({
-      id: `gen_q_${Date.now()}_${index}`,
-      type: 'multiple-choice',
-      text: q.text,
-      options: q.options,
-      correctAnswerIndex: q.correctAnswerIndex
-    }));
-  } catch (error) {
-    console.error("Error generating questions:", error);
-    throw new Error("Failed to generate questions. Please check the text and try again.");
+    const parsed = JSON.parse(cleaned || '[]');
+
+    // Validate + normalize so a single bad item doesn't poison the batch.
+    const valid: Question[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const q = parsed[i];
+      if (!q || typeof q !== 'object') continue;
+      if (typeof q.text !== 'string' || !q.text.trim()) continue;
+      if (!Array.isArray(q.options) || q.options.length !== 4) continue;
+      if (q.options.some((o: any) => typeof o !== 'string' || !o.trim())) continue;
+      const idx = Number(q.correctAnswerIndex);
+      if (!Number.isInteger(idx) || idx < 0 || idx > 3) continue;
+
+      valid.push({
+        id: `gen_q_${Date.now()}_${i}`,
+        type: 'multiple-choice',
+        text: q.text.trim(),
+        options: q.options.map((o: string) => o.trim()),
+        correctAnswerIndex: idx,
+      });
+    }
+
+    if (valid.length === 0) {
+      throw new Error(
+        'AI returned no valid questions. Try a different source or rephrase.',
+      );
+    }
+
+    return valid;
+  } catch (error: any) {
+    console.error('Error generating questions:', error);
+    // Surface the underlying message instead of a generic one
+    throw new Error(
+      error?.message || 'Failed to generate questions. Please try again.',
+    );
   }
+}
+
+// ─── Prompt builder ─────────────────────────────────────────────
+function buildPrompt(
+  text: string,
+  numQuestions: number,
+  context?: GenerationContext,
+): string {
+  const audience = context?.audience ?? 'umum';
+  const difficulty = context?.difficulty ?? 'mixed';
+  const language = context?.language ?? 'auto';
+  const trackName = context?.trackName;
+
+  // Audience-specific style guidance. This is the biggest lever for quality —
+  // a CPNS TWK question reads very differently from a SMA biology question.
+  const audienceGuide: Record<string, string> = {
+    school:
+      'Audience: SMA/SMK students. Use textbook-grounded questions. Prefer clarity over trickiness.',
+    cpns:
+      'Audience: Indonesian CPNS exam candidates. Mirror the BKN style: TWK (kebangsaan, Pancasila, NKRI), TIU (logical/numerical/verbal reasoning), or TKP (situational/behavioral). Keep prose formal Indonesian.',
+    bumn:
+      'Audience: BUMN selection candidates. Cover wawasan kebangsaan, basic English, numerical reasoning, and current affairs. Keep prose formal Indonesian.',
+    bps:
+      'Audience: BPS Statistics School (STIS) candidates. Strong focus on math, statistics, logic, and analytical reasoning. Questions should test reasoning, not memorization.',
+    pppk:
+      'Audience: PPPK Guru candidates. Focus on pedagogical content, teaching scenarios, and basic subject mastery. Prose: formal Indonesian.',
+    wawancara:
+      'Audience: candidates preparing for job interviews. Frame questions as situational/behavioral scenarios. Options should reflect plausible responses ranging from poor to excellent.',
+    umum:
+      'Audience: general test takers. Aim for broad relevance and accessible prose.',
+  };
+
+  const difficultyGuide: Record<string, string> = {
+    easy: 'Difficulty: easy. Direct recall and straightforward application.',
+    medium:
+      'Difficulty: medium. Mix of recall, comprehension, and one-step inference.',
+    hard:
+      'Difficulty: hard. Multi-step reasoning, edge cases, and synthesis across concepts.',
+    mixed:
+      'Difficulty: mixed. Spread across easy, medium, and hard so the test discriminates between weak and strong test takers.',
+  };
+
+  const languageInstr =
+    language === 'id'
+      ? 'Output language: Bahasa Indonesia (formal, baku).'
+      : language === 'en'
+      ? 'Output language: English.'
+      : 'Output language MUST match the language of the source text. If the source is Indonesian, write Indonesian; if English, write English.';
+
+  const trackHint = trackName
+    ? `\nTrack focus: "${trackName}". Tailor questions to that subject area.`
+    : '';
+
+  return `
+You are an expert assessment writer. Your job is to produce ${numQuestions} high-quality multiple-choice questions from the source material below.
+
+${audienceGuide[audience]}${trackHint}
+${difficultyGuide[difficulty]}
+${languageInstr}
+
+QUESTION CRAFTING RULES (these matter for quality):
+1. Bloom's Taxonomy spread: roughly 30% recall ("what is..."), 40% understanding/application ("which best explains..."), 30% analysis/evaluation ("which conclusion is supported by...").
+2. Question stem: a complete prompt or a partial sentence ending in "..." for completion. Never start with "Soal nomor...".
+3. Exactly 4 options labelled internally A-D in your head. The four options must be:
+   - Mutually exclusive (no overlap in meaning)
+   - Parallel in length and grammatical form
+   - Plausible distractors based on real misconceptions, not random words
+4. Exactly one correct answer per question. Avoid "all of the above" or "none of the above".
+5. No clues from grammar (e.g. "an" vs "a" pointing to a specific option).
+6. Use Sentence Case prose. Do not shout in ALL CAPS unless the term is a real acronym (DNA, BPS, TIU).
+7. Stay grounded in the source text. Do not invent facts not supported by the material. If the source is too thin to support N questions, return fewer.
+8. Avoid culturally insensitive or politically partisan content. Stay neutral and factual.
+
+OUTPUT FORMAT:
+Return a JSON array. Each item must have:
+- text: the question stem
+- options: array of exactly 4 strings
+- correctAnswerIndex: integer 0-3
+- explanation: optional one-sentence rationale
+
+Do not include any prose outside the JSON. Do not wrap in markdown.
+
+SOURCE MATERIAL:
+${text}
+`.trim();
 }

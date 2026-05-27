@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button, Input, Badge } from '../components/ui';
 import {
   BookOpen,
@@ -10,11 +10,14 @@ import {
   Loader2,
   Trash2,
   ExternalLink,
+  EyeOff,
 } from 'lucide-react';
 import { Modal } from '../components/modal/Modal';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/useToast';
+import { useTracks } from '../hooks/useTracks';
+import { TrackIcon } from '../components/IconPicker';
 
 interface Module {
   id: string;
@@ -26,6 +29,8 @@ interface Module {
   author: string;
   updatedAt: string;
   size: string;
+  trackId?: string;
+  isPublished: boolean;
 }
 
 interface ModulesPageProps {
@@ -45,6 +50,13 @@ export function ModulesPage({ store }: ModulesPageProps) {
   const { currentUser } = store;
   const { toast } = useToast();
   const isAdmin = currentUser?.role === 'admin';
+  const orgType = currentUser?.organizationType ?? 'school';
+  const isPublicOrg = orgType === 'public';
+
+  // Tracks are only meaningful for public orgs (Career Prep). For school orgs
+  // the hook just returns [], the UI hides the chips, and modules render flat.
+  const { tracks } = useTracks(currentUser?.organizationId);
+  const [trackFilter, setTrackFilter] = useState<'all' | string>('all');
 
   const getFilePath = (fileUrl: string): string => {
     if (!fileUrl.startsWith('http')) return fileUrl;
@@ -149,9 +161,15 @@ export function ModulesPage({ store }: ModulesPageProps) {
             author: profile?.full_name || 'Administrator',
             updatedAt: new Date(m.created_at).toLocaleDateString(),
             size: m.file_size,
+            trackId: m.track_id ?? undefined,
+            // Default true for legacy rows missing the column value
+            isPublished: m.is_published ?? true,
           };
         });
-        setModules(formatted);
+        // Non-admin users only see published modules
+        setModules(
+          isAdmin ? formatted : formatted.filter((m) => m.isPublished),
+        );
       } catch (err) {
         console.error('Fetch error:', err);
       } finally {
@@ -160,13 +178,72 @@ export function ModulesPage({ store }: ModulesPageProps) {
     };
 
     fetchModules();
-  }, [currentUser?.organizationId]);
+  }, [currentUser?.organizationId, isAdmin]);
 
-  const filteredModules = modules.filter(
-    (m) =>
-      m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      m.description.toLowerCase().includes(searchTerm.toLowerCase()),
+  const filteredModules = useMemo(() => {
+    return modules.filter((m) => {
+      if (trackFilter !== 'all') {
+        if (trackFilter === 'untagged' && m.trackId) return false;
+        if (trackFilter !== 'untagged' && m.trackId !== trackFilter) return false;
+      }
+      const term = searchTerm.toLowerCase();
+      if (term) {
+        if (
+          !m.title.toLowerCase().includes(term) &&
+          !m.description.toLowerCase().includes(term)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [modules, searchTerm, trackFilter]);
+
+  const visibleTracks = useMemo(
+    () => tracks.filter((t) => t.isEnabled),
+    [tracks],
   );
+  const hasUntagged = useMemo(
+    () => modules.some((m) => !m.trackId),
+    [modules],
+  );
+
+  const handleTogglePublish = async (m: Module) => {
+    try {
+      const { error } = await supabase
+        .from('learning_modules')
+        .update({ is_published: !m.isPublished })
+        .eq('id', m.id);
+      if (error) throw error;
+      setModules((prev) =>
+        prev.map((x) => (x.id === m.id ? { ...x, isPublished: !x.isPublished } : x)),
+      );
+      toast({
+        type: 'success',
+        title: m.isPublished ? 'Module hidden' : 'Module published',
+      });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Update failed', description: err.message });
+    }
+  };
+
+  const handleSetTrack = async (m: Module, trackId: string | null) => {
+    try {
+      const { error } = await supabase
+        .from('learning_modules')
+        .update({ track_id: trackId })
+        .eq('id', m.id);
+      if (error) throw error;
+      setModules((prev) =>
+        prev.map((x) =>
+          x.id === m.id ? { ...x, trackId: trackId ?? undefined } : x,
+        ),
+      );
+      toast({ type: 'success', title: 'Track updated' });
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Update failed', description: err.message });
+    }
+  };
 
   const handleDeleteModule = async () => {
     if (!moduleToDelete) return;
@@ -230,6 +307,36 @@ export function ModulesPage({ store }: ModulesPageProps) {
         </div>
       </div>
 
+      {/* Track filter chips (Career Prep) */}
+      {isPublicOrg && visibleTracks.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1">
+          <FilterChip
+            active={trackFilter === 'all'}
+            onClick={() => setTrackFilter('all')}
+          >
+            Semua
+          </FilterChip>
+          {visibleTracks.map((t) => (
+            <FilterChip
+              key={t.id}
+              active={trackFilter === t.id}
+              onClick={() => setTrackFilter(t.id)}
+            >
+              <TrackIcon value={t.icon} color={t.color} className="w-3 h-3" />
+              <span>{t.name}</span>
+            </FilterChip>
+          ))}
+          {hasUntagged && (
+            <FilterChip
+              active={trackFilter === 'untagged'}
+              onClick={() => setTrackFilter('untagged')}
+            >
+              Lainnya
+            </FilterChip>
+          )}
+        </div>
+      )}
+
       {/* List */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-2">
@@ -257,9 +364,26 @@ export function ModulesPage({ store }: ModulesPageProps) {
             >
               <div className="flex items-start justify-between">
                 <FileText className="w-4 h-4 text-[var(--color-text-muted)]" />
-                <Badge variant="muted" className="uppercase">
-                  {module.type}
-                </Badge>
+                <div className="flex items-center gap-1">
+                  {isPublicOrg && (() => {
+                    const track = visibleTracks.find((t) => t.id === module.trackId);
+                    return track ? (
+                      <Badge variant="muted" className="text-[10px]">
+                        <TrackIcon value={track.icon} className="w-2.5 h-2.5" />
+                        {track.name}
+                      </Badge>
+                    ) : null;
+                  })()}
+                  {isAdmin && !module.isPublished && (
+                    <Badge variant="warning" className="text-[10px]">
+                      <EyeOff className="w-2.5 h-2.5" />
+                      Draft
+                    </Badge>
+                  )}
+                  <Badge variant="muted" className="uppercase">
+                    {module.type}
+                  </Badge>
+                </div>
               </div>
 
               <div>
@@ -292,6 +416,36 @@ export function ModulesPage({ store }: ModulesPageProps) {
                   >
                     <Eye className="w-3.5 h-3.5" />
                   </button>
+                  {isAdmin && isPublicOrg && visibleTracks.length > 0 && (
+                    <select
+                      value={module.trackId ?? ''}
+                      onChange={(e) =>
+                        handleSetTrack(module, e.target.value || null)
+                      }
+                      className="text-[10px] h-7 px-1.5 rounded border border-[var(--color-border)] bg-[var(--color-surface-1)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-2)] focus:outline-none focus:border-[var(--color-border-strong)]"
+                      title="Set track"
+                    >
+                      <option value="">— Untagged —</option>
+                      {visibleTracks.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {isAdmin && (
+                    <button
+                      onClick={() => handleTogglePublish(module)}
+                      className="p-1.5 rounded text-[var(--color-text-dim)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-1)] transition-colors"
+                      title={module.isPublished ? 'Hide from users' : 'Publish'}
+                    >
+                      {module.isPublished ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                   {isAdmin && (
                     <button
                       onClick={() => {
@@ -392,5 +546,31 @@ export function ModulesPage({ store }: ModulesPageProps) {
         type="danger"
       />
     </div>
+  );
+}
+
+
+// ─── Filter chip ────────────────────────────────────────────────
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  key?: string;
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`shrink-0 inline-flex items-center gap-1.5 px-3 h-9 rounded-md text-xs font-medium border transition-colors ${
+        active
+          ? 'bg-[var(--color-surface-2)] text-[var(--color-text)] border-[var(--color-border-strong)]'
+          : 'bg-transparent text-[var(--color-text-muted)] border-[var(--color-border)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
+      }`}
+    >
+      {children}
+    </button>
   );
 }

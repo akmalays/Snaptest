@@ -95,3 +95,60 @@ export interface QuizAttempt {
   totalQuestions: number;
   completedAt: number;
 }
+
+
+/** Multi-section assessment for Career Prep (CPNS-style). */
+export interface TestBundle {
+  id: string;
+  organizationId: string;
+  trackId?: string;
+  title: string;
+  description?: string;
+  rules?: string;
+  proctorMode: boolean;
+  isPublished: boolean;
+  allowRetake: boolean;
+  createdAt: number;
+  sections: BundleSection[];
+}
+
+export interface BundleSection {
+  id: string;
+  bundleId: string;
+  quizId: string;
+  position: number;
+  label?: string;
+  durationSeconds?: number;
+  weight?: number;
+  passingGrade?: number;
+  // Quiz info (denormalized at fetch time for the UI)
+  quizTitle?: string;
+  quizQuestionCount?: number;
+}
+
+export interface BundleAttempt {
+  id: string;
+  bundleId: string;
+  studentId: string;
+  organizationId: string;
+  startedAt: number;
+  completedAt?: number;
+  totalScore?: number;
+  status: 'in_progress' | 'completed' | 'abandoned';
+  proctorViolations?: number;
+  proctorTerminated?: boolean;
+}
+
+export interface BundleSectionAttempt {
+  id: string;
+  bundleAttemptId: string;
+  sectionId: string;
+  attemptId?: string;
+  answers: Record<string, number | string>;
+  sectionScore?: number;
+  correctAnswers?: number;
+  totalQuestions?: number;
+  startedAt: number;
+  completedAt?: number;
+  timeSpentSeconds?: number;
+}
