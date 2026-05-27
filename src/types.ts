@@ -72,6 +72,17 @@ export interface Quiz {
   isPublished?: boolean;
   /** Live mode (school): when true, the quiz is the currently activated assessment. */
   isActive?: boolean;
+  /** When true, each attempt sees a shuffled subset of size `randomPoolSize`. */
+  randomizeQuestions?: boolean;
+  /** How many questions a student sees per attempt when randomization is on. */
+  randomPoolSize?: number;
+  /** Optional filter for pool-from-bank mode. See quiz_randomization.sql. */
+  randomPoolFilter?: {
+    trackId?: string;
+    topic?: string;
+    difficulty?: 'easy' | 'medium' | 'hard';
+    tags?: string[];
+  };
   createdAt: number;
 }
 
@@ -151,4 +162,40 @@ export interface BundleSectionAttempt {
   startedAt: number;
   completedAt?: number;
   timeSpentSeconds?: number;
+}
+
+
+// ─── Question Bank ────────────────────────────────────────────────
+// Reusable per-workspace question library. See question_bank.sql.
+
+export type BankItemStatus = 'draft' | 'published' | 'archived';
+export type BankItemVisibility = 'private' | 'org';
+export type BankItemDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface BankQuestion {
+  id: string;
+  organizationId: string;
+  trackId?: string;
+  visibility: BankItemVisibility;
+  status: BankItemStatus;
+
+  // Question content
+  type: 'multiple-choice' | 'essay';
+  text: string;
+  options?: string[];
+  correctAnswerIndex?: number;
+  correctAnswerText?: string;
+  imageUrl?: string;
+  optionImages?: string[];
+  explanation?: string;
+
+  // Discovery metadata
+  topic?: string;
+  difficulty?: BankItemDifficulty;
+  tags: string[];
+  source?: string;
+
+  createdBy?: string;
+  createdAt: number;
+  updatedAt: number;
 }

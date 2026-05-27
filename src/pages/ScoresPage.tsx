@@ -4,6 +4,7 @@ import { useToast } from '../hooks/useToast';
 import { Button, Badge, Input, Label } from '../components/ui';
 import { Modal } from '../components/modal/Modal';
 import { supabase } from '../lib/supabase';
+import { mergeQuizQuestionsRaw } from '../lib/quizQuestions';
 import {
   Search,
   FolderPlus,
@@ -118,7 +119,19 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
         .select(
           `*,
           student:profiles(full_name),
-          quiz:quizzes(title, folder_id, questions(*))`,
+          quiz:quizzes(
+            title, folder_id,
+            questions(id, text, type, options, correct_answer_index, correct_answer_text, image_url, option_images),
+            bank_links:quiz_bank_questions(
+              position,
+              bank_question_id,
+              bank_question:question_bank(
+                id, type, text, options,
+                correct_answer_index, correct_answer_text,
+                image_url, option_images
+              )
+            )
+          )`,
         )
         .eq('organization_id', orgId)
         .order('completed_at', { ascending: false });
@@ -127,7 +140,18 @@ export function ScoresPage({ store }: { store: ReturnType<typeof useStore> }) {
       // Defensive: skip rows whose joined records didn't load (e.g. orphaned
       // attempts whose quiz or student is no longer accessible under RLS).
       // This prevents the page from crashing when rendering stale data.
-      const safe = (attemptData || []).filter((a: any) => a.quiz && a.student);
+      const safe = (attemptData || [])
+        .filter((a: any) => a.quiz && a.student)
+        .map((a: any) => ({
+          ...a,
+          quiz: {
+            ...a.quiz,
+            // Collapse inline + bank-sourced questions into a single ordered
+            // list so the rest of this page can render attempts without
+            // caring about the source.
+            questions: mergeQuizQuestionsRaw(a.quiz),
+          },
+        }));
       setAttempts(safe);
     } catch (err: any) {
       console.error('Fetch error:', err);

@@ -16,9 +16,13 @@ import {
   Check,
   Upload,
   Info,
+  Library,
+  PackagePlus,
 } from 'lucide-react';
 import { Question, Quiz } from '../types';
+import type { BankQuestion } from '../types';
 import { supabase } from '../lib/supabase';
+import { BankPickerModal } from '../components/BankPickerModal';
 
 export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore> }) {
   const { currentUser, saveQuiz } = store;
@@ -37,6 +41,10 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
   // up in the catalog immediately. School orgs use the live "Activate" flow
   // and don't need this flag.
   const [isPublished, setIsPublished] = useState(orgType === 'public');
+  // Randomization config (Mode A: shuffle attached). Mode B (pool-from-bank)
+  // is reserved in the schema but not exposed in the UI yet.
+  const [randomize, setRandomize] = useState(false);
+  const [poolSize, setPoolSize] = useState<string>(''); // empty string = "all"
   const [questions, setQuestions] = useState<Partial<Question>[]>([
     {
       id: '1',
@@ -48,6 +56,11 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
       optionImages: ['', '', '', ''],
     },
   ]);
+  // Bank-attached items live alongside `questions` but are rendered separately
+  // (read-only here; admins edit the master copy in the Question Bank). On
+  // save, these get written to the `quiz_bank_questions` junction.
+  const [bankAttached, setBankAttached] = useState<BankQuestion[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const addQuestion = (type: 'multiple-choice' | 'essay') => {
     const newQ: Partial<Question> = {
@@ -107,11 +120,18 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
       });
       return;
     }
-    if (questions.length === 0) {
+    // Drop the auto-generated empty placeholder so a quiz built purely from
+    // bank items doesn't fail the "no questions" check.
+    const inlineFilled = questions.filter(
+      (q) =>
+        (q.text && q.text.trim().length > 0) ||
+        (q.imageUrl && q.imageUrl.trim().length > 0),
+    );
+    if (inlineFilled.length === 0 && bankAttached.length === 0) {
       toast({
         type: 'error',
         title: 'No questions',
-        description: 'Add at least one question.',
+        description: 'Add at least one question or pick from the bank.',
       });
       return;
     }
@@ -130,30 +150,53 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           proctor_mode: proctorMode,
           track_id: trackId,
           is_published: isPublished,
+          randomize_questions: randomize,
+          random_pool_size:
+            randomize && poolSize.trim() && Number(poolSize) > 0
+              ? Number(poolSize)
+              : null,
         })
         .select()
         .single();
 
       if (quizError) throw quizError;
 
-      const questionsToInsert = questions.map((q) => ({
-        quiz_id: quizData.id,
-        type: q.type,
-        text: q.text,
-        options: q.options,
-        correct_answer_index: q.correctAnswerIndex,
-        correct_answer_text: q.correctAnswerText,
-        image_url: q.imageUrl,
-        option_images: q.optionImages,
-      }));
+      if (inlineFilled.length > 0) {
+        const questionsToInsert = inlineFilled.map((q) => ({
+          quiz_id: quizData.id,
+          type: q.type,
+          text: q.text,
+          options: q.options,
+          correct_answer_index: q.correctAnswerIndex,
+          correct_answer_text: q.correctAnswerText,
+          image_url: q.imageUrl,
+          option_images: q.optionImages,
+        }));
+        const { error: qError } = await supabase
+          .from('questions')
+          .insert(questionsToInsert);
+        if (qError) throw qError;
+      }
 
-      const { error: qError } = await supabase.from('questions').insert(questionsToInsert);
-      if (qError) throw qError;
+      // Bank-attached items go into the junction. Inline questions come first
+      // (positions 0..N-1), bank items follow.
+      if (bankAttached.length > 0) {
+        const baseOffset = inlineFilled.length;
+        const linkRows = bankAttached.map((b, i) => ({
+          quiz_id: quizData.id,
+          bank_question_id: b.id,
+          position: baseOffset + i,
+        }));
+        const { error: linkError } = await supabase
+          .from('quiz_bank_questions')
+          .insert(linkRows);
+        if (linkError) throw linkError;
+      }
 
       const fullQuiz: Quiz = {
         id: quizData.id,
         title,
-        questions: questions as Question[],
+        questions: inlineFilled as Question[],
         durationSeconds: parseInt(duration) * 60,
         rules,
         proctorMode,
@@ -170,6 +213,9 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
       });
 
       setTitle('');
+      setBankAttached([]);
+      setRandomize(false);
+      setPoolSize('');
       setQuestions([
         {
           id: '1',
@@ -350,6 +396,58 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
             </p>
           </div>
         </label>
+
+        {/* Randomization */}
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]/40 p-3 space-y-3">
+          <label
+            htmlFor="randomize-toggle"
+            className="flex items-start gap-3 cursor-pointer"
+          >
+            <input
+              id="randomize-toggle"
+              type="checkbox"
+              checked={randomize}
+              onChange={(e) => setRandomize(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[var(--color-text)]"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-medium text-[var(--color-text)]">
+                  Randomize per attempt
+                </span>
+                <Badge variant={randomize ? 'info' : 'muted'}>
+                  {randomize ? 'On' : 'Off'}
+                </Badge>
+              </div>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                Each student sees the questions in a different order. Use the
+                pool size to give them only a subset of all attached questions.
+              </p>
+            </div>
+          </label>
+          {randomize && (
+            <div className="flex items-center gap-2 pl-7">
+              <Label
+                htmlFor="pool-size"
+                className="!mb-0 shrink-0"
+              >
+                Pool size
+              </Label>
+              <Input
+                id="pool-size"
+                type="number"
+                min={1}
+                value={poolSize}
+                onChange={(e) => setPoolSize(e.target.value)}
+                placeholder="All"
+                className="max-w-[120px]"
+              />
+              <span className="text-xs text-[var(--color-text-dim)]">
+                Leave blank to shuffle without trimming.
+              </span>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Tip */}
@@ -360,6 +458,40 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           loading fast.
         </p>
       </div>
+
+      {/* From Question Bank */}
+      {bankAttached.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Library className="w-3.5 h-3.5 text-[var(--color-text-dim)]" />
+              <h3 className="text-sm font-medium text-[var(--color-text)]">
+                From Question Bank
+              </h3>
+              <Badge variant="muted">{bankAttached.length}</Badge>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+            >
+              Add more
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {bankAttached.map((b, idx) => (
+              <BankAttachedRow
+                key={b.id}
+                index={questions.filter((q) => (q.text || '').trim() || q.imageUrl).length + idx}
+                item={b}
+                onRemove={() =>
+                  setBankAttached((prev) => prev.filter((x) => x.id !== b.id))
+                }
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Questions */}
       <div className="space-y-3">
@@ -377,7 +509,7 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
       </div>
 
       {/* Add buttons */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <Button
           variant="secondary"
           onClick={() => addQuestion('multiple-choice')}
@@ -394,7 +526,32 @@ export function CustomTestBuilder({ store }: { store: ReturnType<typeof useStore
           <Plus className="w-3.5 h-3.5" />
           Essay
         </Button>
+        <Button
+          variant="secondary"
+          onClick={() => setPickerOpen(true)}
+          className="w-full justify-center"
+        >
+          <PackagePlus className="w-3.5 h-3.5" />
+          From Bank
+        </Button>
       </div>
+
+      {/* Bank picker modal */}
+      {currentUser?.organizationId && (
+        <BankPickerModal
+          isOpen={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          organizationId={currentUser.organizationId}
+          excludeIds={bankAttached.map((b) => b.id)}
+          onConfirm={(picked) => {
+            setBankAttached((prev) => {
+              const seen = new Set(prev.map((p) => p.id));
+              return [...prev, ...picked.filter((p) => !seen.has(p.id))];
+            });
+            setPickerOpen(false);
+          }}
+        />
+      )}
 
       {/* Mobile sticky save bar */}
       <div className="sm:hidden fixed bottom-[60px] left-0 right-0 z-30 px-4 py-3 bg-[var(--color-bg)]/95 backdrop-blur border-t border-[var(--color-border)]">
@@ -537,6 +694,59 @@ function QuestionCard({
         )}
       </div>
     </article>
+  );
+}
+
+// ─── Bank-attached row (read-only summary) ─────────────────────
+function BankAttachedRow({
+  index,
+  item,
+  onRemove,
+}: {
+  key?: string | number;
+  index: number;
+  item: BankQuestion;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex items-start gap-3 p-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-1)]">
+      <span className="font-mono text-[10px] text-[var(--color-text-dim)] tabular-nums mt-0.5 w-6 shrink-0">
+        {String(index + 1).padStart(2, '0')}
+      </span>
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Badge variant="info" className="text-[10px]">
+            <Library className="w-2.5 h-2.5" />
+            From bank
+          </Badge>
+          <Badge variant="muted" className="text-[10px] capitalize">
+            {item.type === 'multiple-choice' ? 'MCQ' : 'Essay'}
+          </Badge>
+          {item.difficulty && (
+            <Badge variant="outline" className="text-[10px] capitalize">
+              {item.difficulty}
+            </Badge>
+          )}
+          {item.topic && (
+            <span className="text-[10px] text-[var(--color-text-dim)]">
+              {item.topic}
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-[var(--color-text)] leading-relaxed line-clamp-2">
+          {item.text}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="shrink-0 p-1.5 rounded-md text-[var(--color-text-dim)] hover:text-[var(--color-danger)] hover:bg-[var(--color-surface-2)] transition-colors"
+        title="Detach from quiz"
+        aria-label="Detach from quiz"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
   );
 }
 

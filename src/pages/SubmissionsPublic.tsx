@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { supabase } from '../lib/supabase';
+import { mergeQuizQuestionsRaw } from '../lib/quizQuestions';
 import { Badge, Button, Input } from '../components/ui';
 import { Modal } from '../components/modal/Modal';
 import {
@@ -98,7 +99,19 @@ export function SubmissionsPublic({ store }: { store: ReturnType<typeof useStore
            correct_answers, total_questions, quiz_id,
            proctor_violations, proctor_terminated,
            student:profiles(full_name),
-           quiz:quizzes(id, title, questions(id, text, type, options, correct_answer_index))`,
+           quiz:quizzes(
+             id, title,
+             questions(id, text, type, options, correct_answer_index, correct_answer_text, image_url, option_images),
+             bank_links:quiz_bank_questions(
+               position,
+               bank_question_id,
+               bank_question:question_bank(
+                 id, type, text, options,
+                 correct_answer_index, correct_answer_text,
+                 image_url, option_images
+               )
+             )
+           )`,
         )
         .eq('organization_id', currentUser.organizationId)
         .order('completed_at', { ascending: false });
@@ -109,11 +122,19 @@ export function SubmissionsPublic({ store }: { store: ReturnType<typeof useStore
       // be resolved (RLS, deleted, etc.) are skipped.
       const safe = (data || [])
         .filter((a: any) => a.quiz)
-        .map((a: any) => ({
-          ...a,
-          student: Array.isArray(a.student) ? a.student[0] : a.student,
-          quiz: Array.isArray(a.quiz) ? a.quiz[0] : a.quiz,
-        }));
+        .map((a: any) => {
+          const quizRaw = Array.isArray(a.quiz) ? a.quiz[0] : a.quiz;
+          return {
+            ...a,
+            student: Array.isArray(a.student) ? a.student[0] : a.student,
+            quiz: {
+              ...quizRaw,
+              // Merge inline + bank-sourced questions into a single ordered
+              // list so renderers don't care about the source.
+              questions: mergeQuizQuestionsRaw(quizRaw),
+            },
+          };
+        });
 
       setAttempts(safe as Attempt[]);
     } catch (e: any) {

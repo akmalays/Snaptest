@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { Button, Badge } from '../components/ui';
@@ -20,6 +20,7 @@ import { useProctor, ProctorEvent } from '../hooks/useProctor';
 import { ProctorBanner } from '../components/proctor/ProctorBanner';
 import { ProctorGate } from '../components/proctor/ProctorGate';
 import { LogoMark } from '../components/Logo';
+import { applyRandomization } from '../lib/quizQuestions';
 
 const PROCTOR_THRESHOLD = 3;
 
@@ -64,6 +65,27 @@ export function StudentTest({
   // Admins previewing the test should never trigger the proctor.
   const proctorEnabled = !!activeTest?.proctorMode && testStarted && !isAdmin;
 
+  // Per-attempt randomization. Seed is stable per (user, quiz) so a refresh
+  // mid-attempt shows the same order. Admins previewing skip randomization
+  // to keep the canonical order visible while authoring.
+  const displayedQuestions = useMemo(() => {
+    if (!activeTest) return [];
+    if (isAdmin) return activeTest.questions;
+    return applyRandomization(activeTest.questions, {
+      randomize: !!activeTest.randomizeQuestions,
+      poolSize: activeTest.randomPoolSize ?? null,
+      seed: `${store.currentUser?.id ?? 'anon'}-${activeTest.id}`,
+    });
+  }, [
+    activeTest,
+    activeTest?.id,
+    activeTest?.questions,
+    activeTest?.randomizeQuestions,
+    activeTest?.randomPoolSize,
+    store.currentUser?.id,
+    isAdmin,
+  ]);
+
   useEffect(() => {
     checkAttemptStatus();
     if (activeTest) {
@@ -105,13 +127,13 @@ export function StudentTest({
     async (terminatedByProctor = false) => {
       if (!activeTest || !store.currentUser) return;
 
-      const mcqs = activeTest.questions.filter((q) => q.type === 'multiple-choice');
+      const mcqs = displayedQuestions.filter((q) => q.type === 'multiple-choice');
       const correctMcqs = mcqs.reduce(
         (acc, q) => acc + (answers[q.id] === q.correctAnswerIndex ? 1 : 0),
         0,
       );
 
-      const hasEssay = activeTest.questions.some((q) => q.type === 'essay');
+      const hasEssay = displayedQuestions.some((q) => q.type === 'essay');
       const initialScore = mcqs.length > 0 ? Math.round((correctMcqs / mcqs.length) * 100) : 0;
 
       try {
@@ -119,7 +141,7 @@ export function StudentTest({
           student_id: store.currentUser.id,
           quiz_id: activeTest.id,
           score: initialScore,
-          total_questions: activeTest.questions.length,
+          total_questions: displayedQuestions.length,
           correct_answers: correctMcqs,
           answers: answers,
           status: hasEssay ? 'pending' : 'graded',
@@ -289,7 +311,7 @@ export function StudentTest({
     );
   }
 
-  const currentQuestion = activeTest.questions[currentQuestionIndex];
+  const currentQuestion = displayedQuestions[currentQuestionIndex];
 
   // ─── State 3: already submitted ─────────────────────────────
   // School mode: hard block (one shot only).
@@ -359,8 +381,8 @@ export function StudentTest({
 
   // ─── State 4: completed ─────────────────────────────────────
   if (testCompleted) {
-    const mcqQuestions = activeTest.questions.filter((q) => q.type === 'multiple-choice');
-    const essayQuestions = activeTest.questions.filter((q) => q.type === 'essay');
+    const mcqQuestions = displayedQuestions.filter((q) => q.type === 'multiple-choice');
+    const essayQuestions = displayedQuestions.filter((q) => q.type === 'essay');
     const correctCount = mcqQuestions.filter(
       (q) => answers[q.id] === q.correctAnswerIndex,
     ).length;
@@ -463,7 +485,7 @@ export function StudentTest({
           <div className="row">
             <span className="flex-1 text-sm text-[var(--color-text-muted)]">Questions</span>
             <span className="text-sm text-[var(--color-text)] tabular-nums">
-              {activeTest.questions.length}
+              {displayedQuestions.length}
             </span>
           </div>
           <div className="row">
@@ -519,7 +541,7 @@ export function StudentTest({
   }
 
   // ─── State 6: in progress ───────────────────────────────────
-  const totalQuestions = activeTest.questions.length;
+  const totalQuestions = displayedQuestions.length;
   const answeredCount = Object.keys(answers).filter((k) => {
     const v = answers[k];
     return v !== undefined && v !== null && v !== '';
@@ -652,7 +674,7 @@ export function StudentTest({
           </div>
           <div className="flex-1 overflow-y-auto p-3">
             <div className="grid grid-cols-5 gap-1.5">
-              {activeTest.questions.map((q, idx) => {
+              {displayedQuestions.map((q, idx) => {
                 const isCurrent = idx === currentQuestionIndex;
                 const isAnswered =
                   answers[q.id] !== undefined &&

@@ -23,6 +23,7 @@ import {
   Sparkles,
   Layers,
   PackageOpen,
+  Library as LibraryIcon,
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -38,6 +39,7 @@ import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { SubmissionsPublic } from './SubmissionsPublic';
 import { Tracks } from './Tracks';
 import { BundleBuilder } from './BundleBuilder';
+import { QuestionBank } from './QuestionBank';
 import { Logo } from '../components/Logo';
 
 export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
@@ -84,6 +86,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
           { id: 'tracks', label: 'Tracks', icon: Layers },
           { id: 'library', label: 'Files', icon: FolderOpen },
+          { id: 'bank', label: 'Question Bank', icon: LibraryIcon },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
           { id: 'bundles', label: 'Bundles', icon: PackageOpen },
           { id: 'modules', label: 'Modules', icon: Library },
@@ -95,6 +98,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       : [
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
           { id: 'library', label: 'Files', icon: FolderOpen },
+          { id: 'bank', label: 'Question Bank', icon: LibraryIcon },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
           { id: 'modules', label: 'Modules', icon: Library },
           { id: 'test', label: 'Active test', icon: PlayCircle },
@@ -312,6 +316,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             <Tracks store={store} />
           ) : activeTab === 'bundles' ? (
             <BundleBuilder store={store} />
+          ) : activeTab === 'bank' ? (
+            <QuestionBank store={store} />
           ) : activeTab === 'library' ? (
             <FileManager store={store} />
           ) : activeTab === 'custom-test' ? (

@@ -9,6 +9,10 @@ import {
 } from '../types';
 import { supabase } from '../lib/supabase';
 import { useToast } from './useToast';
+import {
+  mergeQuizQuestions,
+  QUIZ_WITH_QUESTIONS_SELECT,
+} from '../lib/quizQuestions';
 
 /**
  * Central app state.
@@ -38,7 +42,7 @@ export function useStore() {
     try {
       const { data } = await supabase
         .from('quizzes')
-        .select('*, questions(*)')
+        .select(QUIZ_WITH_QUESTIONS_SELECT)
         .order('created_at', { ascending: false });
 
       if (data) {
@@ -51,16 +55,10 @@ export function useStore() {
             trackId: q.track_id ?? undefined,
             isPublished: !!q.is_published,
             isActive: !!q.is_active,
-            questions: (q.questions || []).map((question: any) => ({
-              id: question.id,
-              type: question.type || 'multiple-choice',
-              text: question.text,
-              options: question.options,
-              correctAnswerIndex: question.correct_answer_index,
-              correctAnswerText: question.correct_answer_text,
-              imageUrl: question.image_url,
-              optionImages: question.option_images,
-            })),
+            randomizeQuestions: !!q.randomize_questions,
+            randomPoolSize: q.random_pool_size ?? undefined,
+            randomPoolFilter: q.random_pool_filter ?? undefined,
+            questions: mergeQuizQuestions(q),
           })),
         );
       }
@@ -372,7 +370,7 @@ export function useStore() {
     const fetchAndSetSelected = async () => {
       const { data } = await supabase
         .from('quizzes')
-        .select('*, questions(*)')
+        .select(QUIZ_WITH_QUESTIONS_SELECT)
         .eq('is_active', true)
         .eq('organization_id', orgId)
         .maybeSingle();
@@ -386,16 +384,10 @@ export function useStore() {
           trackId: data.track_id ?? undefined,
           isPublished: !!data.is_published,
           isActive: !!data.is_active,
-          questions: data.questions.map((q: any) => ({
-            id: q.id,
-            type: q.type || 'multiple-choice',
-            text: q.text,
-            options: q.options,
-            correctAnswerIndex: q.correct_answer_index,
-            correctAnswerText: q.correct_answer_text,
-            imageUrl: q.image_url,
-            optionImages: q.option_images,
-          })),
+          randomizeQuestions: !!data.randomize_questions,
+          randomPoolSize: data.random_pool_size ?? undefined,
+          randomPoolFilter: data.random_pool_filter ?? undefined,
+          questions: mergeQuizQuestions(data),
         });
       } else {
         setActiveTest(null);
@@ -498,7 +490,7 @@ export function useStore() {
   const startCatalogQuiz = useCallback(async (quizId: string) => {
     const { data, error } = await supabase
       .from('quizzes')
-      .select('*, questions(*)')
+      .select(QUIZ_WITH_QUESTIONS_SELECT)
       .eq('id', quizId)
       .eq('is_published', true)
       .maybeSingle();
@@ -516,16 +508,10 @@ export function useStore() {
       trackId: data.track_id ?? undefined,
       isPublished: !!data.is_published,
       isActive: !!data.is_active,
-      questions: (data.questions || []).map((q: any) => ({
-        id: q.id,
-        type: q.type || 'multiple-choice',
-        text: q.text,
-        options: q.options,
-        correctAnswerIndex: q.correct_answer_index,
-        correctAnswerText: q.correct_answer_text,
-        imageUrl: q.image_url,
-        optionImages: q.option_images,
-      })),
+      randomizeQuestions: !!data.randomize_questions,
+      randomPoolSize: data.random_pool_size ?? undefined,
+      randomPoolFilter: data.random_pool_filter ?? undefined,
+      questions: mergeQuizQuestions(data),
     });
     return true;
   }, []);
