@@ -5,6 +5,7 @@ import { Button, Badge } from '../components/ui';
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   X,
   Clock,
   AlertCircle,
@@ -12,6 +13,7 @@ import {
   Check,
   BookOpen,
   ShieldAlert,
+  LayoutGrid,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from '../lib/supabase';
@@ -58,6 +60,7 @@ export function StudentTest({
   const [hasTaken, setHasTaken] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const [showMobileNav, setShowMobileNav] = useState(false);
   const rulesRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const isAdmin = store.currentUser?.role === 'admin';
@@ -140,6 +143,10 @@ export function StudentTest({
         const { error } = await supabase.from('attempts').insert({
           student_id: store.currentUser.id,
           quiz_id: activeTest.id,
+          // Required by RLS: attempts must carry the same org as the quiz.
+          // Without this, the WITH CHECK fails and the row never lands in DB,
+          // so admins won't see the submission.
+          organization_id: store.currentUser.organizationId,
           score: initialScore,
           total_questions: displayedQuestions.length,
           correct_answers: correctMcqs,
@@ -327,7 +334,7 @@ export function StudentTest({
                 <h2 className="text-sm font-semibold text-[var(--color-text)]">
                   Already attempted
                 </h2>
-                <p className="text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                <p className="text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed break-words">
                   Kamu pernah menyelesaikan &ldquo;{activeTest.title}&rdquo;. Boleh
                   mencoba lagi untuk memperbaiki skor.
                 </p>
@@ -365,7 +372,7 @@ export function StudentTest({
               <h2 className="text-sm font-semibold text-[var(--color-text)]">
                 Already submitted
               </h2>
-              <p className="text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed">
+              <p className="text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed break-words">
                 You&apos;ve completed &ldquo;{activeTest.title}&rdquo;. Multiple attempts
                 aren&apos;t allowed.
               </p>
@@ -395,7 +402,7 @@ export function StudentTest({
             <Check className="w-4 h-4 text-[var(--color-success)]" />
           </div>
           <h2 className="text-lg font-semibold text-[var(--color-text)]">Submitted</h2>
-          <p className="text-sm text-[var(--color-text-muted)]">
+          <p className="text-sm text-[var(--color-text-muted)] break-words">
             &ldquo;{activeTest.title}&rdquo;
           </p>
         </div>
@@ -476,7 +483,7 @@ export function StudentTest({
       <div className="max-w-xl mx-auto py-8 fade-in space-y-6">
         <div>
           <p className="text-xs text-[var(--color-text-dim)] mb-1.5">Active test</p>
-          <h1 className="text-xl font-semibold text-[var(--color-text)] tracking-tight">
+          <h1 className="text-xl font-semibold text-[var(--color-text)] tracking-tight break-words">
             {activeTest.title}
           </h1>
         </div>
@@ -599,7 +606,7 @@ export function StudentTest({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -4, scale: 0.98 }}
                     transition={{ duration: 0.15, ease: [0.32, 0.72, 0, 1] }}
-                    className="absolute right-0 top-full mt-1.5 z-50 w-[min(320px,calc(100vw-2rem))] bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-md shadow-2xl overflow-hidden"
+                    className="fixed md:absolute left-4 right-4 md:left-auto md:right-0 top-14 md:top-full mt-1.5 z-50 w-auto md:w-[320px] bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-md shadow-2xl overflow-hidden"
                     role="dialog"
                     aria-label="Test rules"
                   >
@@ -703,12 +710,65 @@ export function StudentTest({
         {/* Question area */}
         <main className="flex-1 overflow-y-auto">
           <div className="max-w-2xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-8">
-            {/* Mobile progress */}
-            <div className="lg:hidden flex items-center justify-between text-xs text-[var(--color-text-dim)] tabular-nums">
-              <span>
-                Question {currentQuestionIndex + 1} of {totalQuestions}
-              </span>
-              <span>{answeredCount} answered</span>
+            {/* Mobile progress + question grid toggle */}
+            <div className="lg:hidden space-y-3">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileNav((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs tabular-nums text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  Question {currentQuestionIndex + 1} of {totalQuestions}
+                  <ChevronUp
+                    className={`w-3 h-3 transition-transform ${showMobileNav ? '' : 'rotate-180'}`}
+                  />
+                </button>
+                <span className="text-xs text-[var(--color-text-dim)] tabular-nums">
+                  {answeredCount} answered
+                </span>
+              </div>
+
+              {/* Collapsible question number grid */}
+              <AnimatePresence>
+                {showMobileNav && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: 'easeInOut' }}
+                    className="overflow-hidden"
+                  >
+                    <div className="grid grid-cols-8 gap-1.5 pb-1">
+                      {displayedQuestions.map((q, idx) => {
+                        const isCurrent = idx === currentQuestionIndex;
+                        const isAnswered =
+                          answers[q.id] !== undefined &&
+                          answers[q.id] !== null &&
+                          answers[q.id] !== '';
+                        return (
+                          <button
+                            key={q.id}
+                            onClick={() => {
+                              setCurrentQuestionIndex(idx);
+                              setShowMobileNav(false);
+                            }}
+                            className={`h-9 rounded-lg text-xs font-medium tabular-nums transition-all border ${
+                              isCurrent
+                                ? 'bg-[var(--color-text)] text-[var(--color-bg)] border-[var(--color-text)] shadow-sm'
+                                : isAnswered
+                                ? 'bg-[var(--color-surface-2)] text-[var(--color-text)] border-[var(--color-border-strong)]'
+                                : 'bg-transparent text-[var(--color-text-muted)] border-[var(--color-border)] active:bg-[var(--color-surface-1)]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             <div className="hidden lg:flex items-center gap-2 text-xs text-[var(--color-text-dim)] tabular-nums">
@@ -723,7 +783,7 @@ export function StudentTest({
 
             {/* Question */}
             <div className="space-y-5">
-              <h1 className="text-xl md:text-2xl font-semibold text-[var(--color-text)] tracking-tight leading-snug">
+              <h1 className="text-xl md:text-2xl font-semibold text-[var(--color-text)] tracking-tight leading-snug break-words">
                 {currentQuestion.text}
               </h1>
 
@@ -767,7 +827,7 @@ export function StudentTest({
                       </span>
                       <div className="flex-1 space-y-2 min-w-0">
                         <span
-                          className={`block text-sm leading-relaxed ${
+                          className={`block text-sm leading-relaxed break-words ${
                             isSelected
                               ? 'text-[var(--color-text)]'
                               : 'text-[var(--color-text-muted)]'
@@ -860,9 +920,14 @@ export function StudentTest({
             Previous
           </Button>
 
-          <span className="lg:hidden text-xs text-[var(--color-text-dim)] tabular-nums">
+          <button
+            type="button"
+            onClick={() => setShowMobileNav((v) => !v)}
+            className="lg:hidden inline-flex items-center gap-1.5 text-xs text-[var(--color-text-dim)] tabular-nums hover:text-[var(--color-text)] transition-colors"
+          >
+            <LayoutGrid className="w-3 h-3" />
             {currentQuestionIndex + 1} / {totalQuestions}
-          </span>
+          </button>
 
           {isLast ? (
             <Button onClick={() => handleFinishTest(false)}>Submit</Button>

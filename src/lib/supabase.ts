@@ -12,6 +12,11 @@ export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', {
     storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: true
+    detectSessionInUrl: true,
+    // Disable Web Locks API (Navigator LockManager) to avoid console warnings in non-secure/iframe contexts.
+    // Since we use sessionStorage, tab synchronization is not needed.
+    lock: async (name, acquireTimeout, fn) => {
+      return await fn();
+    }
   }
 });

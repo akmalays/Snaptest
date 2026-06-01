@@ -113,6 +113,19 @@ export function useStore() {
         list[0] ??
         null;
 
+      // Self-heal: if we resolved an active membership but none is flagged default in DB,
+      // update the database to set this active one as default so client and server RLS are in sync.
+      if (active && !list.some((m) => m.isDefault)) {
+        supabase
+          .from('memberships')
+          .update({ is_default: true })
+          .eq('id', active.id)
+          .then(({ error }) => {
+            if (error) console.error('Failed to self-heal default membership:', error);
+            else console.log('Self-healed default membership in database.');
+          });
+      }
+
       if (active) {
         setCurrentUser({
           id: userId,

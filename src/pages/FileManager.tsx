@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   Settings2,
   Check,
+  ShieldAlert,
 } from 'lucide-react';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { motion, AnimatePresence } from 'motion/react';
@@ -52,6 +53,7 @@ interface QuizType {
   createdAt: string;
   rules?: string;
   durationSeconds?: number;
+  proctorMode?: boolean;
 }
 
 interface FolderType {
@@ -125,7 +127,12 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
 
   const [newFolderName, setNewFolderName] = useState('');
   const [newQuizFolderName, setNewQuizFolderName] = useState('');
-  const [activateConfig, setActivateConfig] = useState({ title: '', rules: '', time: '20' });
+  const [activateConfig, setActivateConfig] = useState({
+    title: '',
+    rules: '',
+    time: '20',
+    proctorMode: false,
+  });
 
   const [isUploading, setIsUploading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -192,6 +199,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             createdAt: new Date(q.created_at).toLocaleDateString(),
             rules: q.rules || '',
             durationSeconds: q.duration_seconds || 1200,
+            proctorMode: !!q.proctor_mode,
           }));
           setQuizzes(formattedQuizzes);
         }
@@ -697,6 +705,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       title: quiz.title,
       rules: quiz.rules || DEFAULT_TEST_RULES,
       time: String(Math.round((quiz.durationSeconds || 1200) / 60)),
+      proctorMode: !!quiz.proctorMode,
     });
     setIsActivateModalOpen(true);
   };
@@ -708,6 +717,7 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
       title: activateConfig.title,
       durationSeconds: parseInt(activateConfig.time) * 60,
       rules: activateConfig.rules,
+      proctorMode: activateConfig.proctorMode,
     };
     try {
       await supabase
@@ -716,8 +726,24 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
           title: activateConfig.title,
           duration_seconds: parseInt(activateConfig.time) * 60,
           rules: activateConfig.rules,
+          proctor_mode: activateConfig.proctorMode,
         })
         .eq('id', targetQuiz.id);
+      // Reflect the new proctor flag locally so the badge in the list updates
+      // without waiting for a refetch.
+      setQuizzes((prev) =>
+        prev.map((q) =>
+          q.id === targetQuiz.id
+            ? {
+                ...q,
+                title: activateConfig.title,
+                rules: activateConfig.rules,
+                durationSeconds: parseInt(activateConfig.time) * 60,
+                proctorMode: activateConfig.proctorMode,
+              }
+            : q
+        )
+      );
       await setActiveTest(quizData);
       setIsActivateModalOpen(false);
     } catch (err: any) {
@@ -1272,6 +1298,39 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
               }
             />
           </div>
+          {/* Proctor mode toggle */}
+          <label
+            htmlFor="act-proctor"
+            className="flex items-start gap-3 p-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]/40 cursor-pointer hover:border-[var(--color-border-strong)] transition-colors"
+          >
+            <input
+              id="act-proctor"
+              type="checkbox"
+              checked={activateConfig.proctorMode}
+              onChange={(e) =>
+                setActivateConfig({
+                  ...activateConfig,
+                  proctorMode: e.target.checked,
+                })
+              }
+              className="mt-0.5 w-4 h-4 accent-[var(--color-text)]"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-medium text-[var(--color-text)] flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  Proctor mode
+                </span>
+                <Badge variant={activateConfig.proctorMode ? 'warning' : 'muted'}>
+                  {activateConfig.proctorMode ? 'On' : 'Off'}
+                </Badge>
+              </div>
+              <p className="text-xs text-[var(--color-text-dim)] mt-1 leading-relaxed">
+                Track tab switches and require fullscreen during the test. Auto-submit
+                after repeated violations.
+              </p>
+            </div>
+          </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"

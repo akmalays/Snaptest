@@ -7,6 +7,7 @@ import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   X,
   ShieldAlert,
@@ -14,6 +15,7 @@ import {
   Lock,
   Loader2,
   Trophy,
+  LayoutGrid,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useProctor, ProctorEvent } from '../hooks/useProctor';
@@ -102,6 +104,7 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
 
   // ─── Exit confirmation ────────────────────────────────────────────────────
   const [exitOpen, setExitOpen] = useState(false);
+  const [showMobileNav, setShowMobileNav] = useState(false);
 
   const proctorEnabled =
     bundle.proctorMode && phase === 'in_section' && !isAdmin;
@@ -418,7 +421,7 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
 
         <div>
           <p className="text-xs text-[var(--color-text-dim)] mb-1.5">Test bundle</p>
-          <h1 className="text-xl font-semibold text-[var(--color-text)] tracking-tight">
+          <h1 className="text-xl font-semibold text-[var(--color-text)] tracking-tight break-words">
             {bundle.title}
           </h1>
           {bundle.description && (
@@ -718,11 +721,65 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
         {/* Question area */}
         <main className="flex-1 overflow-y-auto">
           <div className="max-w-2xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-8">
-            <div className="lg:hidden flex items-center justify-between text-xs text-[var(--color-text-dim)] tabular-nums">
-              <span>
-                Question {currentQIdx + 1} of {totalQuestions}
-              </span>
-              <span>{answeredCount} answered</span>
+            {/* Mobile progress + question grid toggle */}
+            <div className="lg:hidden space-y-3">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileNav((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs tabular-nums text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors"
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  Question {currentQIdx + 1} of {totalQuestions}
+                  <ChevronUp
+                    className={`w-3 h-3 transition-transform ${showMobileNav ? '' : 'rotate-180'}`}
+                  />
+                </button>
+                <span className="text-xs text-[var(--color-text-dim)] tabular-nums">
+                  {answeredCount} answered
+                </span>
+              </div>
+
+              {/* Collapsible question number grid */}
+              <AnimatePresence>
+                {showMobileNav && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: 'easeInOut' }}
+                    className="overflow-hidden"
+                  >
+                    <div className="grid grid-cols-8 gap-1.5 pb-1">
+                      {section.questions.map((q, idx) => {
+                        const isCurrent = idx === currentQIdx;
+                        const isAnswered =
+                          answers[q.id] !== undefined &&
+                          answers[q.id] !== null &&
+                          answers[q.id] !== '';
+                        return (
+                          <button
+                            key={q.id}
+                            onClick={() => {
+                              setCurrentQIdx(idx);
+                              setShowMobileNav(false);
+                            }}
+                            className={`h-9 rounded-lg text-xs font-medium tabular-nums transition-all border ${
+                              isCurrent
+                                ? 'bg-[var(--color-text)] text-[var(--color-bg)] border-[var(--color-text)] shadow-sm'
+                                : isAnswered
+                                ? 'bg-[var(--color-surface-2)] text-[var(--color-text)] border-[var(--color-border-strong)]'
+                                : 'bg-transparent text-[var(--color-text-muted)] border-[var(--color-border)] active:bg-[var(--color-surface-1)]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             <div className="hidden lg:flex items-center gap-2 text-xs text-[var(--color-text-dim)] tabular-nums">
@@ -736,7 +793,7 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
             </div>
 
             <div className="space-y-5">
-              <h1 className="text-xl md:text-2xl font-semibold text-[var(--color-text)] tracking-tight leading-snug">
+              <h1 className="text-xl md:text-2xl font-semibold text-[var(--color-text)] tracking-tight leading-snug break-words">
                 {currentQuestion.text}
               </h1>
 
@@ -778,7 +835,7 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
                         {letter}
                       </span>
                       <span
-                        className={`flex-1 text-sm leading-relaxed ${
+                        className={`flex-1 text-sm leading-relaxed break-words ${
                           isSelected
                             ? 'text-[var(--color-text)]'
                             : 'text-[var(--color-text-muted)]'
@@ -823,9 +880,14 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
             Previous
           </Button>
 
-          <span className="lg:hidden text-xs text-[var(--color-text-dim)] tabular-nums">
+          <button
+            type="button"
+            onClick={() => setShowMobileNav((v) => !v)}
+            className="lg:hidden inline-flex items-center gap-1.5 text-xs text-[var(--color-text-dim)] tabular-nums hover:text-[var(--color-text)] transition-colors"
+          >
+            <LayoutGrid className="w-3 h-3" />
             {currentQIdx + 1} / {totalQuestions}
-          </span>
+          </button>
 
           {isLastQuestion ? (
             <Button onClick={() => submitAndAdvance(false)}>
@@ -897,7 +959,7 @@ function SectionTransition({
         <h2 className="text-lg font-semibold text-[var(--color-text)]">
           Section {finishedIndex + 1} submitted
         </h2>
-        <p className="text-sm text-[var(--color-text-muted)]">
+        <p className="text-sm text-[var(--color-text-muted)] break-words">
           {finishedSection?.label || finishedSection?.quizTitle}
         </p>
       </div>
@@ -974,7 +1036,7 @@ function BundleResult({
           <Trophy className="w-5 h-5 text-[var(--color-success)]" />
         </div>
         <p className="text-xs text-[var(--color-text-dim)]">Bundle complete</p>
-        <h2 className="text-lg font-semibold text-[var(--color-text)]">
+        <h2 className="text-lg font-semibold text-[var(--color-text)] break-words">
           {bundle.title}
         </h2>
       </div>

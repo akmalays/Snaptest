@@ -29,10 +29,10 @@ export function ConfirmationModal({
     <Modal isOpen={isOpen} onClose={onClose} showCloseButton={false} maxWidth="sm">
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight">
+          <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight break-words">
             {title}
           </h3>
-          <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+          <p className="text-sm text-[var(--color-text-muted)] leading-relaxed break-words">
             {description}
           </p>
         </div>

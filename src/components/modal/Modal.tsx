@@ -91,12 +91,12 @@ export function Modal({
                 <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--color-border)] flex-shrink-0">
                   <div className="min-w-0">
                     {title && (
-                      <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight">
+                      <h3 className="text-base font-semibold text-[var(--color-text)] tracking-tight break-words">
                         {title}
                       </h3>
                     )}
                     {description && (
-                      <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                      <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed break-words">
                         {description}
                       </p>
                     )}

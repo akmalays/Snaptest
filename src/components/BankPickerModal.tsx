@@ -103,7 +103,7 @@ export function BankPickerModal({
     }
   };
 
-  const selectedList = Object.values(selected);
+  const selectedList = Object.values(selected) as BankQuestion[];
   const pickableInView = items.filter((it) => !excludeSet.has(it.id));
   const allInViewSelected =
     pickableInView.length > 0 && pickableInView.every((it) => selected[it.id]);

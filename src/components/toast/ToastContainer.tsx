@@ -10,7 +10,7 @@ interface ToastContainerProps {
 
 export function ToastContainer({ toasts, removeToast }: ToastContainerProps) {
   return (
-    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none w-full max-w-sm">
+    <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 z-[200] flex flex-col gap-2 pointer-events-none max-w-sm md:w-full mx-auto md:mx-0">
       <AnimatePresence mode="popLayout">
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onRemove={() => removeToast(toast.id)} />
@@ -49,7 +49,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
           {toast.title}
         </p>
         {toast.description && (
-          <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed">
+          <p className="text-xs text-[var(--color-text-muted)] mt-1 leading-relaxed break-words">
             {toast.description}
           </p>
         )}
