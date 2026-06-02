@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { useToast } from './useToast';
 
 export interface Notification {
   id: string;
@@ -13,6 +14,7 @@ export interface Notification {
 export function useNotifications(userId: string | undefined) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const { toast } = useToast();
 
   const fetchNotifications = useCallback(async () => {
     if (!userId) return;
@@ -43,14 +45,23 @@ export function useNotifications(userId: string | undefined) {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
         (payload) => {
-          setNotifications((prev) => [payload.new as Notification, ...prev]);
+          const newNotif = payload.new as Notification;
+          setNotifications((prev) => [newNotif, ...prev]);
           setUnreadCount((prev) => prev + 1);
+          
+          // Trigger the visual toast popup
+          toast({
+            type: 'info',
+            title: newNotif.title,
+            description: newNotif.message,
+            duration: 6000,
+          });
         }
       )
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [userId]);
+  }, [userId, toast]);
 
   const markAllAsRead = useCallback(async () => {
     if (!userId) return;

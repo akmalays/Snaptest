@@ -253,3 +253,71 @@ SOURCE MATERIAL:
 ${text}
 `.trim();
 }
+
+export async function generateModuleContent(
+  title: string,
+  promptDetails: string,
+): Promise<string> {
+  const genAI = getAi();
+  if (!genAI) {
+    return `
+      <div style="font-family: sans-serif; padding: 20px; line-height: 1.7; max-width: 800px; margin: 0 auto;">
+        <h1 style="border-b: 1px solid #ddd; padding-bottom: 10px;">${title}</h1>
+        <p>This is a mock learning module for <strong>${title}</strong>.</p>
+        <p>Detailed content generation requires a valid <code>VITE_GEMINI_API_KEY</code>.</p>
+      </div>
+    `;
+  }
+
+  const prompt = `
+You are an expert educator and writer. Create a comprehensive, professional, and beautifully structured learning module in HTML format for the following topic:
+Title: "${title}"
+Details/Requirements: "${promptDetails}"
+
+The output MUST be clean HTML wrapped in a single <div> element. Use standard HTML tags for layout:
+- <h1> for the main title
+- <h2> and <h3> for sections and subsections
+- <p> for paragraphs
+- <ul> and <li> for lists
+- <strong> and <em> for emphasis
+- <blockquote> for notes or callouts
+- <pre> and <code> for code snippets if applicable
+- <table style="width: 100%; border-collapse: collapse; margin: 16px 0;"> for tables if needed (use <thead>, <tbody>, <tr>, <th>, <td> with basic inline styles or simple borders)
+
+Design style:
+- Clean and modern typography.
+- Use a readable font size and line height (e.g., line-height: 1.7).
+- Add margins and paddings for structural breathing room.
+- Make it look premium, clear, and easy to study.
+- DO NOT wrap in markdown code blocks like \`\`\`html.
+- DO NOT include <html>, <head>, or <body> tags. Just return the content inside a wrapper <div>.
+- Output language should match the language of the prompt (usually Indonesian or English).
+`;
+
+  try {
+    const result = await genAI.models.generateContent({
+      model: 'models/gemini-2.5-flash',
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    });
+
+    const candidates = result.candidates || [];
+    const rawText = candidates[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error('AI returned an empty response.');
+    }
+
+    // Clean up code blocks if the model returned it wrapped in ```html or ```
+    const cleaned = String(rawText)
+      .trim()
+      .replace(/^```html\n?/, '')
+      .replace(/^```\n?/, '')
+      .replace(/```$/, '')
+      .trim();
+
+    return cleaned;
+  } catch (error: any) {
+    console.error('Error generating module with Gemini:', error);
+    throw new Error(error?.message || 'Failed to generate module content.');
+  }
+}
+

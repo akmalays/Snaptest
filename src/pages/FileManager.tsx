@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
-import { Button, Input, Label, Badge } from '../components/ui';
+import { Button, Input, Label, Badge, Select } from '../components/ui';
 import {
   FileText,
   Upload,
@@ -26,12 +26,14 @@ import {
   Settings2,
   Check,
   ShieldAlert,
+  Download,
 } from 'lucide-react';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
 import { motion, AnimatePresence } from 'motion/react';
-import { generateQuestionsFromText } from '../services/geminiService';
+import { generateQuestionsFromText, generateModuleContent } from '../services/geminiService';
 import { supabase } from '../lib/supabase';
 import { Modal } from '../components/modal/Modal';
+import { useTracks } from '../hooks/useTracks';
 
 // ─── Types ──────────────────────────────────────────────────
 interface GeneratedQuestion {
@@ -142,6 +144,18 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
   const [activeFileName, setActiveFileName] = useState('');
   const [questionCount, setQuestionCount] = useState(5);
   const [isRefining, setIsRefining] = useState(false);
+
+  const [isGenerateModuleModalOpen, setIsGenerateModuleModalOpen] = useState(false);
+  const [genModuleTitle, setGenModuleTitle] = useState('');
+  const [genModulePrompt, setGenModulePrompt] = useState('');
+  const [genModuleTrackId, setGenModuleTrackId] = useState('');
+  const [isGeneratingModule, setIsGeneratingModule] = useState(false);
+  const [genModuleStep, setGenModuleStep] = useState<'input' | 'preview'>('input');
+  const [generatedContent, setGeneratedContent] = useState('');
+
+  const { tracks } = useTracks(currentUser?.organizationId);
+  const visibleTracks = (tracks || []).filter((t) => t.isEnabled);
+  const isPublicOrg = currentUser?.organizationType === 'public';
 
   const steps = [
     'Analyzing document structure',
@@ -699,6 +713,277 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
     }
   };
 
+  const downloadModuleAsPDF = async (title: string, htmlContent: string) => {
+    setIsSaving(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const html2canvas = (await import('html2canvas')).default;
+
+      const container = document.createElement('div');
+      container.style.position = 'absolute';
+      container.style.left = '-9999px';
+      container.style.top = '0';
+      container.style.width = '700px';
+      container.style.minWidth = '700px';
+      container.style.boxSizing = 'border-box';
+      container.style.color = '#1f2937';
+      container.style.backgroundColor = '#ffffff';
+      container.style.fontFamily = 'Arial, Helvetica, sans-serif';
+      container.style.lineHeight = '1.6';
+      
+      container.innerHTML = `
+        <style>
+          h1 { font-size: 22pt; font-weight: bold; margin-top: 0; margin-bottom: 14pt; border-bottom: 2px solid #e5e7eb; padding-bottom: 6pt; color: #111827; }
+          h2 { font-size: 15pt; font-weight: bold; margin-top: 22pt; margin-bottom: 10pt; border-bottom: 1px solid #e5e7eb; padding-bottom: 4pt; color: #1f2937; page-break-after: avoid; }
+          h3 { font-size: 12pt; font-weight: bold; margin-top: 16pt; margin-bottom: 6pt; color: #374151; page-break-after: avoid; }
+          p { font-size: 10.5pt; margin-bottom: 10pt; color: #374151; }
+          ul { list-style: none; padding-left: 15pt; margin-bottom: 10pt; }
+          ul li { font-size: 10.5pt; margin-bottom: 4pt; color: #374151; position: relative; }
+          ul li::before { content: "-"; color: #9ca3af; display: inline-block; width: 10pt; margin-left: -10pt; }
+          ol { padding-left: 15pt; margin-bottom: 10pt; }
+          ol li { font-size: 10.5pt; margin-bottom: 4pt; color: #374151; }
+          blockquote { border-left: 3pt solid #e5e7eb; padding-left: 10pt; color: #4b5563; font-style: italic; margin: 12pt 0; }
+          pre { background: #f3f4f6; padding: 10pt; border-radius: 6px; overflow-x: auto; margin-bottom: 10pt; }
+          code { font-family: Courier, monospace; background: #f3f4f6; padding: 2pt 4pt; border-radius: 4px; font-size: 9.5pt; }
+          table { width: 100%; border-collapse: collapse; margin: 14pt 0; }
+          th, td { border: 1px solid #e5e7eb; padding: 8pt; text-align: left; font-size: 9.5pt; vertical-align: top; }
+          th { background-color: #f9fafb; font-weight: bold; }
+        </style>
+        ${htmlContent}
+      `;
+
+      document.body.appendChild(container);
+
+      const doc = new jsPDF({
+        orientation: 'p',
+        unit: 'pt',
+        format: 'a4',
+      });
+
+      try {
+        await doc.html(container, {
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            logging: false,
+          },
+          margin: [40, 40, 40, 40],
+          autoPaging: 'text',
+          width: 515,
+          windowWidth: 700,
+          x: 40,
+          y: 40,
+        });
+        doc.save(`${title.replace(/\s+/g, '_')}.pdf`);
+      } finally {
+        document.body.removeChild(container);
+      }
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Export failed', description: err.message });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const downloadModuleAsDOC = (title: string, htmlContent: string) => {
+    const docHtml = `
+      <html xmlns:o='urn:schemas-microsoft-com:office:office' 
+            xmlns:w='urn:schemas-microsoft-com:office:word' 
+            xmlns='http://www.w3.org/TR/REC-html40'>
+      <head>
+        <title>${title}</title>
+        <!--[if gte mso 9]>
+        <xml>
+          <w:WordDocument>
+            <w:View>Print</w:View>
+            <w:Zoom>100</w:Zoom>
+          </w:WordDocument>
+        </xml>
+        <![endif]-->
+        <style>
+          body { font-family: Arial, sans-serif; line-height: 1.6; color: #111111; }
+          h1 { font-size: 24pt; font-weight: bold; margin-bottom: 12pt; border-bottom: 1px solid #ddd; padding-bottom: 6pt; }
+          h2 { font-size: 16pt; font-weight: bold; margin-top: 18pt; margin-bottom: 8pt; border-bottom: 1px solid #eee; padding-bottom: 4pt; }
+          h3 { font-size: 13pt; font-weight: bold; margin-top: 14pt; margin-bottom: 6pt; }
+          p { font-size: 11pt; margin-bottom: 8pt; }
+          ul, ol { margin-bottom: 8pt; }
+          li { font-size: 11pt; }
+          blockquote { border-left: 3pt solid #ccc; padding-left: 10pt; color: #555555; font-style: italic; margin: 10pt 0; }
+          table { width: 100%; border-collapse: collapse; margin: 12pt 0; }
+          th, td { border: 1px solid #cccccc; padding: 6pt; text-align: left; font-size: 10.5pt; }
+          th { background-color: #f2f2f2; font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        ${htmlContent}
+      </body>
+      </html>
+    `;
+    const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${title.replace(/\s+/g, '_')}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleGenerateModule = async () => {
+    if (!genModuleTitle.trim()) {
+      toast({ type: 'error', title: 'Input required', description: 'Please enter a module title.' });
+      return;
+    }
+    setIsGeneratingModule(true);
+    try {
+      const htmlContent = await generateModuleContent(
+        genModuleTitle,
+        genModulePrompt
+      );
+      setGeneratedContent(htmlContent);
+      setGenModuleStep('preview');
+    } catch (err: any) {
+      toast({
+        type: 'error',
+        title: 'Generation failed',
+        description: err.message || 'An error occurred during generation.',
+      });
+    } finally {
+      setIsGeneratingModule(false);
+    }
+  };
+
+  const handleSaveGeneratedModule = async () => {
+    if (!generatedContent) return;
+    setIsSaving(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const html2canvas = (await import('html2canvas')).default;
+
+      // Render & generate PDF Blob client-side
+      const doc = new jsPDF({
+        orientation: 'p',
+        unit: 'pt',
+        format: 'a4',
+      });
+
+      const container = document.createElement('div');
+      container.className = 'pdf-render-container';
+      container.style.position = 'absolute';
+      container.style.left = '-9999px';
+      container.style.top = '0';
+      container.style.width = '700px';
+      container.style.minWidth = '700px';
+      container.style.boxSizing = 'border-box';
+      container.style.color = '#1f2937';
+      container.style.backgroundColor = '#ffffff';
+      container.style.fontFamily = 'Arial, Helvetica, sans-serif';
+      container.style.lineHeight = '1.6';
+      
+      container.innerHTML = `
+        <style>
+          h1 { font-size: 22pt; font-weight: bold; margin-top: 0; margin-bottom: 14pt; border-bottom: 2px solid #e5e7eb; padding-bottom: 6pt; color: #111827; }
+          h2 { font-size: 15pt; font-weight: bold; margin-top: 22pt; margin-bottom: 10pt; border-bottom: 1px solid #e5e7eb; padding-bottom: 4pt; color: #1f2937; page-break-after: avoid; }
+          h3 { font-size: 12pt; font-weight: bold; margin-top: 16pt; margin-bottom: 6pt; color: #374151; page-break-after: avoid; }
+          p { font-size: 10.5pt; margin-bottom: 10pt; color: #374151; }
+          ul { list-style: none; padding-left: 15pt; margin-bottom: 10pt; }
+          ul li { font-size: 10.5pt; margin-bottom: 4pt; color: #374151; position: relative; }
+          ul li::before { content: "-"; color: #9ca3af; display: inline-block; width: 10pt; margin-left: -10pt; }
+          ol { padding-left: 15pt; margin-bottom: 10pt; }
+          ol li { font-size: 10.5pt; margin-bottom: 4pt; color: #374151; }
+          blockquote { border-left: 3pt solid #e5e7eb; padding-left: 10pt; color: #4b5563; font-style: italic; margin: 12pt 0; }
+          pre { background: #f3f4f6; padding: 10pt; border-radius: 6px; overflow-x: auto; margin-bottom: 10pt; }
+          code { font-family: Courier, monospace; background: #f3f4f6; padding: 2pt 4pt; border-radius: 4px; font-size: 9.5pt; }
+          table { width: 100%; border-collapse: collapse; margin: 14pt 0; }
+          th, td { border: 1px solid #e5e7eb; padding: 8pt; text-align: left; font-size: 9.5pt; vertical-align: top; }
+          th { background-color: #f9fafb; font-weight: bold; }
+        </style>
+        ${generatedContent}
+      `;
+
+      document.body.appendChild(container);
+
+      let pdfBlob: Blob;
+      try {
+        await doc.html(container, {
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            logging: false,
+          },
+          margin: [40, 40, 40, 40],
+          autoPaging: 'text',
+          width: 515,
+          windowWidth: 700,
+          x: 40,
+          y: 40,
+        });
+        pdfBlob = doc.output('blob');
+      } finally {
+        document.body.removeChild(container);
+      }
+
+      const sanitizedTitle = genModuleTitle.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      const fileName = `${sanitizedTitle}_${Date.now()}.pdf`;
+      const filePath = `${currentUser.id}/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('materials')
+        .upload(filePath, pdfBlob, {
+          contentType: 'application/pdf',
+        });
+      if (uploadError) throw uploadError;
+
+      const sizeInKb = pdfBlob.size / 1024;
+      const fileSizeStr = sizeInKb > 1024 
+        ? `${(sizeInKb / 1024).toFixed(1)} MB` 
+        : `${sizeInKb.toFixed(0)} KB`;
+
+      const { data: dbFile, error: dbError } = await supabase
+        .from('files')
+        .insert({
+          name: `${genModuleTitle.trim()}.pdf`,
+          size: fileSizeStr,
+          folder_id: currentFolderId,
+          created_by: currentUser.id,
+          storage_path: filePath,
+        })
+        .select()
+        .single();
+      if (dbError) throw dbError;
+
+      setFiles((prev) => [
+        {
+          id: dbFile.id,
+          name: dbFile.name,
+          size: dbFile.size,
+          folderId: dbFile.folder_id,
+          createdAt: new Date(dbFile.created_at).toLocaleDateString(),
+          storagePath: dbFile.storage_path,
+        },
+        ...prev,
+      ]);
+
+      toast({
+        type: 'success',
+        title: 'Module saved',
+        description: `"${genModuleTitle}" has been saved as a PDF to your documents.`,
+      });
+
+      setGenModuleTitle('');
+      setGenModulePrompt('');
+      setGenModuleTrackId('');
+      setGeneratedContent('');
+      setGenModuleStep('input');
+      setIsGenerateModuleModalOpen(false);
+    } catch (error: any) {
+      toast({ type: 'error', title: 'Save failed', description: error.message });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleSetAsTest = (quiz: QuizType) => {
     setTargetQuiz(quiz);
     setActivateConfig({
@@ -908,21 +1193,27 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             Upload documents, generate quizzes, and organize your library.
           </p>
         </div>
-        <Button onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
-          {isUploading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Upload className="w-3.5 h-3.5" />
-          )}
-          Upload
-        </Button>
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileUpload}
-          className="hidden"
-          accept=".pdf,.doc,.docx"
-        />
+        <div className="flex items-center gap-2">
+          <Button onClick={() => setIsGenerateModuleModalOpen(true)} variant="secondary" className="flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            Generate module
+          </Button>
+          <Button onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+            {isUploading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" />
+            )}
+            Upload
+          </Button>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileUpload}
+            className="hidden"
+            accept=".pdf,.doc,.docx"
+          />
+        </div>
       </div>
 
       {/* Tabs */}
@@ -1342,6 +1633,163 @@ export function FileManager({ store }: { store: ReturnType<typeof useStore> }) {
             <Button type="submit">Activate</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={isGenerateModuleModalOpen}
+        onClose={() => !isGeneratingModule && !isSaving && setIsGenerateModuleModalOpen(false)}
+        title={genModuleStep === 'input' ? "Generate module with AI" : "Review Generated Module"}
+        description={
+          genModuleStep === 'input'
+            ? "Gemini will write a comprehensive learning module as a PDF document for your library."
+            : `Draft content for "${genModuleTitle}"`
+        }
+        maxWidth={genModuleStep === 'preview' ? "4xl" : "md"}
+      >
+        {genModuleStep === 'input' ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleGenerateModule();
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <Label htmlFor="mod-title">Module title</Label>
+              <Input
+                id="mod-title"
+                placeholder="e.g., Trigonometri Dasar, Grammar 101"
+                value={genModuleTitle}
+                onChange={(e) => setGenModuleTitle(e.target.value)}
+                disabled={isGeneratingModule}
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="mod-prompt">Topic / Instructions (optional)</Label>
+              <textarea
+                id="mod-prompt"
+                className="input-field min-h-[100px] resize-y leading-relaxed"
+                placeholder="e.g., Explanation of sin/cos/tan, standard formulas, and 5 example questions with detailed answers."
+                value={genModulePrompt}
+                onChange={(e) => setGenModulePrompt(e.target.value)}
+                disabled={isGeneratingModule}
+              />
+              <p className="text-[11px] text-[var(--color-text-dim)] mt-1.5 leading-relaxed">
+                💡 <strong>Tips Prompt:</strong> Tuliskan topik secara spesifik, ikuti dengan elemen yang ingin disertakan (misal: teori dasar, rumus, contoh kasus nyata, latihan soal) dan target audiens (misal: siswa SMA, umum).
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="text-[10px] text-[var(--color-text-dim)] w-full mb-0.5">Saran topik / Contoh prompt:</span>
+                <button
+                  type="button"
+                  onClick={() => setGenModulePrompt("Penjelasan lengkap mengenai konsep dasar, rumus-rumus penting, arti masing-masing variabel, beserta 3 contoh soal dengan pembahasan lengkap.")}
+                  className="px-2 py-1 rounded bg-[var(--color-surface-2)] text-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)] border border-[var(--color-border)] transition-colors"
+                >
+                  Rumus &amp; Contoh Soal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenModulePrompt("Ringkasan materi yang padat dan terstruktur (bullet points), bagan klasifikasi materi, serta daftar istilah penting dan definisinya.")}
+                  className="px-2 py-1 rounded bg-[var(--color-surface-2)] text-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)] border border-[var(--color-border)] transition-colors"
+                >
+                  Ringkasan &amp; Istilah
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenModulePrompt("Studi kasus dunia nyata mengenai implementasi topik ini, analisis mendalam, perbandingan opsi, dan kesimpulan praktis.")}
+                  className="px-2 py-1 rounded bg-[var(--color-surface-2)] text-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)] border border-[var(--color-border)] transition-colors"
+                >
+                  Studi Kasus &amp; Analisis
+                </button>
+              </div>
+            </div>
+            {isPublicOrg && visibleTracks.length > 0 && (
+              <div>
+                <Label>Track / Topic category</Label>
+                <Select
+                  value={genModuleTrackId}
+                  onChange={(val) => setGenModuleTrackId(val)}
+                  disabled={isGeneratingModule}
+                  options={[
+                    { value: '', label: '— Select track (optional) —' },
+                    ...visibleTracks.map((t) => ({ value: t.id, label: t.name })),
+                  ]}
+                  placeholder="— Select track (optional) —"
+                  size="lg"
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setIsGenerateModuleModalOpen(false)}
+                disabled={isGeneratingModule}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isGeneratingModule}>
+                {isGeneratingModule && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {isGeneratingModule ? 'Writing module…' : 'Generate'}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            <div 
+              className="w-full border border-[var(--color-border)] rounded-md bg-white p-6 overflow-y-auto max-h-[60vh] text-left"
+              style={{ color: '#1a1a1a' }}
+            >
+              <div className="module-preview prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: generatedContent }} />
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => downloadModuleAsPDF(genModuleTitle, generatedContent)}
+                  className="flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PDF
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => downloadModuleAsDOC(genModuleTitle, generatedContent)}
+                  className="flex items-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Download DOCX
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setGenModuleStep('input');
+                    setGeneratedContent('');
+                  }}
+                  disabled={isSaving}
+                >
+                  Back / Edit
+                </Button>
+                <Button 
+                  onClick={handleSaveGeneratedModule} 
+                  disabled={isSaving}
+                >
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />}
+                  {isSaving ? 'Processing…' : 'Save'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <Modal
@@ -2378,10 +2826,10 @@ function Workspace({
               <p className="text-sm text-[var(--color-text-muted)]">Loading preview…</p>
             </div>
           ) : filePreviewUrl ? (
-            selectedFile.name.toLowerCase().endsWith('.pdf') ? (
+            selectedFile.name.toLowerCase().endsWith('.pdf') || selectedFile.name.toLowerCase().endsWith('.html') ? (
               <iframe
-                src={`${filePreviewUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH`}
-                className="w-full h-full border-0"
+                src={selectedFile.name.toLowerCase().endsWith('.pdf') ? `${filePreviewUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH` : filePreviewUrl}
+                className="w-full h-full border-0 bg-white"
                 title={selectedFile.name}
               />
             ) : (

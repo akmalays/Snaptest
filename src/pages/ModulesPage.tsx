@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Button, Input, Badge } from '../components/ui';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Button, Input, Badge, Label, Select } from '../components/ui';
 import {
   BookOpen,
   Search,
@@ -11,9 +11,16 @@ import {
   Trash2,
   ExternalLink,
   EyeOff,
+  Plus,
+  Video,
+  Play,
+  PlayCircle,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { Modal } from '../components/modal/Modal';
 import { ConfirmationModal } from '../components/modal/ConfirmationModal';
+import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/useToast';
 import { useTracks } from '../hooks/useTracks';
@@ -23,7 +30,7 @@ interface Module {
   id: string;
   title: string;
   description: string;
-  type: 'pdf' | 'doc';
+  type: 'pdf' | 'doc' | 'video';
   fileUrl: string;
   authorId: string;
   author: string;
@@ -31,6 +38,16 @@ interface Module {
   size: string;
   trackId?: string;
   isPublished: boolean;
+}
+
+function getYouTubeEmbedUrl(url: string): string | null {
+  if (!url) return null;
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+  const match = url.match(regExp);
+  if (match && match[2].length === 11) {
+    return `https://www.youtube.com/embed/${match[2]}`;
+  }
+  return null;
 }
 
 interface ModulesPageProps {
@@ -46,6 +63,15 @@ export function ModulesPage({ store }: ModulesPageProps) {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [moduleToDelete, setModuleToDelete] = useState<Module | null>(null);
+
+  // Manual Add Module Form State
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newModuleTitle, setNewModuleTitle] = useState('');
+  const [newModuleDesc, setNewModuleDesc] = useState('');
+  const [newModuleType, setNewModuleType] = useState<'pdf' | 'doc' | 'video'>('video');
+  const [newModuleUrl, setNewModuleUrl] = useState('');
+  const [newModuleTrackId, setNewModuleTrackId] = useState('');
+  const [isSavingNewModule, setIsSavingNewModule] = useState(false);
 
   const { currentUser } = store;
   const { toast } = useToast();
@@ -89,6 +115,11 @@ export function ModulesPage({ store }: ModulesPageProps) {
   const handleOpenPreview = async (module: Module) => {
     setSelectedModule(module);
     setSignedUrl(null);
+    if (module.type === 'video') {
+      setSignedUrl(module.fileUrl);
+      setPreviewLoading(false);
+      return;
+    }
     setPreviewLoading(true);
     try {
       const url = await tryCreateSignedUrl(module.fileUrl, module.authorId);
@@ -112,6 +143,59 @@ export function ModulesPage({ store }: ModulesPageProps) {
   const handleClosePreview = () => {
     setSelectedModule(null);
     setSignedUrl(null);
+  };
+
+  const handleAddModule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newModuleTitle.trim() || !newModuleUrl.trim() || !currentUser) return;
+    setIsSavingNewModule(true);
+    try {
+      const { data, error } = await supabase
+        .from('learning_modules')
+        .insert({
+          title: newModuleTitle.trim(),
+          description: newModuleDesc.trim() || null,
+          file_url: newModuleUrl.trim(),
+          file_type: newModuleType,
+          file_size: newModuleType === 'video' ? 'Video' : 'Link',
+          author_id: currentUser.id,
+          organization_id: currentUser.organizationId,
+          track_id: newModuleTrackId || null,
+          is_published: true,
+        })
+        .select(`*, profiles:author_id (full_name)`)
+        .single();
+      
+      if (error) throw error;
+
+      const profile = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles;
+      const formatted: Module = {
+        id: data.id,
+        title: data.title,
+        description: data.description || '',
+        type: data.file_type as 'pdf' | 'doc' | 'video',
+        fileUrl: data.file_url,
+        authorId: data.author_id,
+        author: profile?.full_name || 'Administrator',
+        updatedAt: new Date(data.created_at).toLocaleDateString(),
+        size: data.file_size,
+        trackId: data.track_id ?? undefined,
+        isPublished: data.is_published ?? true,
+      };
+
+      setModules((prev) => [formatted, ...prev]);
+      toast({ type: 'success', title: 'Module added', description: newModuleTitle.trim() });
+      
+      setNewModuleTitle('');
+      setNewModuleDesc('');
+      setNewModuleUrl('');
+      setNewModuleTrackId('');
+      setIsAddModalOpen(false);
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Failed to add module', description: err.message });
+    } finally {
+      setIsSavingNewModule(false);
+    }
   };
 
   useEffect(() => {
@@ -155,7 +239,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
             id: m.id,
             title: m.title,
             description: m.description,
-            type: m.file_type as 'pdf' | 'doc',
+            type: m.file_type as 'pdf' | 'doc' | 'video',
             fileUrl,
             authorId: m.author_id,
             author: profile?.full_name || 'Administrator',
@@ -296,14 +380,25 @@ export function ModulesPage({ store }: ModulesPageProps) {
             Browse shared learning materials.
           </p>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--color-text-dim)]" />
-          <Input
-            placeholder="Search modules…"
-            className="pl-8"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--color-text-dim)]" />
+            <Input
+              placeholder="Search modules…"
+              className="pl-8"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          {isAdmin && (
+            <Button
+              onClick={() => setIsAddModalOpen(true)}
+              className="flex items-center gap-1.5 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add module
+            </Button>
+          )}
         </div>
       </div>
 
@@ -363,7 +458,11 @@ export function ModulesPage({ store }: ModulesPageProps) {
               className="surface p-4 flex flex-col gap-3 hover:bg-[var(--color-surface-2)] transition-colors group"
             >
               <div className="flex items-start justify-between">
-                <FileText className="w-4 h-4 text-[var(--color-text-muted)]" />
+                {module.type === 'video' ? (
+                  <PlayCircle className="w-4 h-4 text-red-500 shrink-0" />
+                ) : (
+                  <FileText className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" />
+                )}
                 <div className="flex items-center gap-1">
                   {isPublicOrg && (() => {
                     const track = visibleTracks.find((t) => t.id === module.trackId);
@@ -380,9 +479,15 @@ export function ModulesPage({ store }: ModulesPageProps) {
                       Draft
                     </Badge>
                   )}
-                  <Badge variant="muted" className="uppercase">
-                    {module.type}
-                  </Badge>
+                  {module.type === 'video' ? (
+                    <Badge variant="muted" className="uppercase bg-red-950/40 text-red-400 border-red-900/30">
+                      Video
+                    </Badge>
+                  ) : (
+                    <Badge variant="muted" className="uppercase">
+                      {module.type}
+                    </Badge>
+                  )}
                 </div>
               </div>
 
@@ -412,26 +517,27 @@ export function ModulesPage({ store }: ModulesPageProps) {
                   <button
                     onClick={() => handleOpenPreview(module)}
                     className="p-1.5 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-1)] transition-colors"
-                    title="Preview"
+                    title={module.type === 'video' ? 'Watch' : 'Preview'}
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    {module.type === 'video' ? (
+                      <Play className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
                   </button>
                   {isAdmin && isPublicOrg && visibleTracks.length > 0 && (
-                    <select
+                    <Select
                       value={module.trackId ?? ''}
-                      onChange={(e) =>
-                        handleSetTrack(module, e.target.value || null)
+                      onChange={(val) =>
+                        handleSetTrack(module, val || null)
                       }
-                      className="input-field h-7 text-[10px] px-2 pr-7 bg-[var(--color-surface-1)]"
-                      title="Set track"
-                    >
-                      <option value="">— Untagged —</option>
-                      {visibleTracks.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: '— Untagged —' },
+                        ...visibleTracks.map((t) => ({ value: t.id, label: t.name })),
+                      ]}
+                      size="sm"
+                      className="w-28 shrink-0"
+                    />
                   )}
                   {isAdmin && (
                     <button
@@ -490,10 +596,59 @@ export function ModulesPage({ store }: ModulesPageProps) {
                 </p>
               </div>
             ) : signedUrl ? (
-              selectedModule?.type === 'pdf' ? (
+              selectedModule?.type === 'video' ? (
+                (() => {
+                  const youtubeEmbedUrl = getYouTubeEmbedUrl(signedUrl);
+                  const isDirectVideo = signedUrl.toLowerCase().endsWith('.mp4') || 
+                                        signedUrl.toLowerCase().endsWith('.webm') || 
+                                        signedUrl.toLowerCase().endsWith('.ogg');
+                  if (youtubeEmbedUrl) {
+                    return (
+                      <iframe
+                        src={youtubeEmbedUrl}
+                        className="w-full h-full border-0 bg-black"
+                        title={selectedModule?.title}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    );
+                  } else if (isDirectVideo) {
+                    return (
+                      <video
+                        src={signedUrl}
+                        controls
+                        className="w-full h-full bg-black object-contain"
+                      />
+                    );
+                  } else {
+                    return (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-4 text-center p-6 bg-[var(--color-surface-2)]">
+                        <PlayCircle className="w-12 h-12 text-red-500 animate-pulse" />
+                        <div>
+                          <p className="text-sm font-medium text-[var(--color-text)]">
+                            This video is hosted externally.
+                          </p>
+                          <p className="text-xs text-[var(--color-text-muted)] mt-1">
+                            Click below to watch the video on the hosting platform.
+                          </p>
+                        </div>
+                        <a
+                          href={signedUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-primary h-9 px-4 text-xs mt-2 flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Watch Video
+                        </a>
+                      </div>
+                    );
+                  }
+                })()
+              ) : selectedModule?.type === 'pdf' || selectedModule?.fileUrl.toLowerCase().endsWith('.html') ? (
                 <iframe
-                  src={`${signedUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH`}
-                  className="w-full h-full border-0"
+                  src={selectedModule?.type === 'pdf' ? `${signedUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH` : signedUrl}
+                  className="w-full h-full border-0 bg-white"
                   title={selectedModule?.title}
                 />
               ) : (
@@ -517,7 +672,7 @@ export function ModulesPage({ store }: ModulesPageProps) {
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            {signedUrl && (
+            {signedUrl && selectedModule?.type !== 'video' && (
               <a
                 href={signedUrl}
                 target="_blank"
@@ -528,12 +683,123 @@ export function ModulesPage({ store }: ModulesPageProps) {
                 Open in tab
               </a>
             )}
-            <Button onClick={handleDownload}>
-              <Download className="w-3.5 h-3.5" />
-              Download
-            </Button>
+            {selectedModule?.type === 'video' ? (
+              <a
+                href={selectedModule.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open Link
+              </a>
+            ) : (
+              <Button onClick={handleDownload}>
+                <Download className="w-3.5 h-3.5" />
+                Download
+              </Button>
+            )}
           </div>
         </div>
+      </Modal>
+
+      {/* Admin Add Module Modal */}
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={() => !isSavingNewModule && setIsAddModalOpen(false)}
+        title="Add module"
+        description="Share a video link or resource with your organization."
+      >
+        <form onSubmit={handleAddModule} className="space-y-4">
+          <div>
+            <Label htmlFor="new-mod-title">Title</Label>
+            <Input
+              id="new-mod-title"
+              placeholder="e.g., Belajar Present Continuous Tense"
+              value={newModuleTitle}
+              onChange={(e) => setNewModuleTitle(e.target.value)}
+              disabled={isSavingNewModule}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="new-mod-desc">Description (optional)</Label>
+            <textarea
+              id="new-mod-desc"
+              className="input-field min-h-[72px] resize-y leading-relaxed"
+              placeholder="Provide a brief summary of the material..."
+              value={newModuleDesc}
+              onChange={(e) => setNewModuleDesc(e.target.value)}
+              disabled={isSavingNewModule}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Module type</Label>
+              <Select
+                options={[
+                  { value: 'video', label: 'Video Link' },
+                  { value: 'pdf', label: 'Document Link (PDF)' },
+                  { value: 'doc', label: 'Document Link (Word)' },
+                ]}
+                value={newModuleType}
+                onChange={(val) => setNewModuleType(val as any)}
+                disabled={isSavingNewModule}
+              />
+            </div>
+            {isPublicOrg && visibleTracks.length > 0 && (
+              <div>
+                <Label>Track / Category</Label>
+                <Select
+                  options={[
+                    { value: '', label: '— Select track —' },
+                    ...visibleTracks.map((t) => ({ value: t.id, label: t.name })),
+                  ]}
+                  value={newModuleTrackId}
+                  onChange={(val) => setNewModuleTrackId(val)}
+                  disabled={isSavingNewModule}
+                  placeholder="— Select track —"
+                />
+              </div>
+            )}
+          </div>
+          <div>
+            <Label htmlFor="new-mod-url">
+              {newModuleType === 'video' ? 'Video link / URL' : 'File link / URL'}
+            </Label>
+            <Input
+              id="new-mod-url"
+              placeholder={
+                newModuleType === 'video' 
+                  ? "e.g., https://www.youtube.com/watch?v=..." 
+                  : "e.g., https://example.com/document.pdf"
+              }
+              value={newModuleUrl}
+              onChange={(e) => setNewModuleUrl(e.target.value)}
+              disabled={isSavingNewModule}
+              required
+            />
+            <p className="text-[10px] text-[var(--color-text-dim)] mt-1.5 leading-relaxed">
+              {newModuleType === 'video' 
+                ? "💡 YouTube links will render inside the built-in video player automatically." 
+                : "💡 Direct link to the shared document file."}
+            </p>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setIsAddModalOpen(false)}
+              disabled={isSavingNewModule}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSavingNewModule}>
+              {isSavingNewModule && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {isSavingNewModule ? 'Adding…' : 'Add module'}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       <ConfirmationModal
@@ -548,6 +814,8 @@ export function ModulesPage({ store }: ModulesPageProps) {
     </div>
   );
 }
+
+
 
 
 // ─── Filter chip ────────────────────────────────────────────────
