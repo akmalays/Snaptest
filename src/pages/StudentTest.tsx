@@ -61,6 +61,8 @@ export function StudentTest({
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [isRulesOpen, setIsRulesOpen] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const rulesRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const isAdmin = store.currentUser?.role === 'admin';
@@ -129,6 +131,9 @@ export function StudentTest({
   const handleFinishTest = useCallback(
     async (terminatedByProctor = false) => {
       if (!activeTest || !store.currentUser) return;
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      setIsSubmitting(true);
 
       const mcqs = displayedQuestions.filter((q) => q.type === 'multiple-choice');
       const correctMcqs = mcqs.reduce(
@@ -171,6 +176,8 @@ export function StudentTest({
             : 'Your answers have been recorded.',
         });
       } catch (err: any) {
+        submittingRef.current = false;
+        setIsSubmitting(false);
         toast({
           type: 'error',
           title: 'Submission failed',
@@ -930,7 +937,9 @@ export function StudentTest({
           </button>
 
           {isLast ? (
-            <Button onClick={() => handleFinishTest(false)}>Submit</Button>
+            <Button onClick={() => handleFinishTest(false)} disabled={isSubmitting}>
+              {isSubmitting ? 'Submitting...' : 'Submit'}
+            </Button>
           ) : (
             <Button
               variant="secondary"

@@ -101,6 +101,8 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
   // ─── Persistence ──────────────────────────────────────────────────────────
   const [bundleAttemptId, setBundleAttemptId] = useState<string | null>(null);
   const [completed, setCompleted] = useState<CompletedSection[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   // ─── Exit confirmation ────────────────────────────────────────────────────
   const [exitOpen, setExitOpen] = useState(false);
@@ -264,6 +266,9 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
   const submitAndAdvance = useCallback(
     async (terminated = false) => {
       if (!fullSections || !bundleAttemptId || !store.currentUser) return;
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      setIsSubmitting(true);
 
       const section = fullSections[currentSectionIdx];
       const mcqs = section.questions.filter((q) => q.type === 'multiple-choice');
@@ -347,6 +352,8 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
       sectionStartedAt.current = Date.now();
       setTimeLeft(fullSections[nextIdx].durationSeconds ?? 1200);
       setPhase('between_sections');
+      submittingRef.current = false;
+      setIsSubmitting(false);
     },
     [
       fullSections,
@@ -890,8 +897,10 @@ export function StudentBundle({ bundle, store, onExit }: Props) {
           </button>
 
           {isLastQuestion ? (
-            <Button onClick={() => submitAndAdvance(false)}>
-              {currentSectionIdx === (fullSections?.length ?? 1) - 1
+            <Button onClick={() => submitAndAdvance(false)} disabled={isSubmitting}>
+              {isSubmitting
+                ? 'Submitting...'
+                : currentSectionIdx === (fullSections?.length ?? 1) - 1
                 ? 'Finish bundle'
                 : 'Submit & continue'}
             </Button>

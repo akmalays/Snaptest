@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button, Badge } from '../components/ui';
 import { useStore } from '../hooks/useStore';
 import {
@@ -412,6 +412,8 @@ function TakeQuiz({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [timeLeft, setTimeLeft] = useState(quiz.durationSeconds);
   const [isTimeUp, setIsTimeUp] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (timeLeft <= 0) {
@@ -436,6 +438,9 @@ function TakeQuiz({
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
     let score = 0;
     quiz.questions.forEach((q) => {
       if (answers[q.id] === q.correctAnswerIndex) {
@@ -455,8 +460,13 @@ function TakeQuiz({
       completedAt: Date.now(),
     };
 
-    await store.saveAttempt(attempt);
-    onComplete(attempt);
+    try {
+      await store.saveAttempt(attempt);
+      onComplete(attempt);
+    } catch (err) {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -525,11 +535,11 @@ function TakeQuiz({
       </div>
 
       <div className="flex justify-between items-center pt-6 border-t border-[var(--color-border)]">
-        <Button variant="secondary" onClick={onCancel} disabled={isTimeUp}>
+        <Button variant="secondary" onClick={onCancel} disabled={isTimeUp || isSubmitting}>
           Cancel
         </Button>
-        <Button onClick={handleSubmit} disabled={isTimeUp}>
-          Submit
+        <Button onClick={handleSubmit} disabled={isTimeUp || isSubmitting}>
+          {isSubmitting ? 'Submitting...' : 'Submit'}
         </Button>
       </div>
     </div>
