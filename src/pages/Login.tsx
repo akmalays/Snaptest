@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import { useToast } from '../hooks/useToast';
 import { Button, Input, Label } from '../components/ui';
 import { Logo } from '../components/Logo';
+import { CpnsAnalysis } from './CpnsAnalysis';
 
 interface LoginProps {
   onLogin: (user: User) => void;
@@ -21,6 +22,7 @@ type Mode = 'signin' | 'signup' | 'explore';
 
 export function Login({ onLogin: _onLogin }: LoginProps) {
   const [mode, setMode] = useState<Mode>('signin');
+  const [viewingCpnsAnalysis, setViewingCpnsAnalysis] = useState(false);
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -139,6 +141,23 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
     }
   };
 
+  if (viewingCpnsAnalysis) {
+    return (
+      <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)] font-sans p-6 md:p-10 flex flex-col items-center w-full">
+        <div className="max-w-4xl w-full space-y-6">
+          <button
+            onClick={() => setViewingCpnsAnalysis(false)}
+            className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer mb-2"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            Kembali ke Pilihan Tryout
+          </button>
+          <CpnsAnalysis />
+        </div>
+      </div>
+    );
+  }
+
   // ─── Explore (public org listing) ─────────────────────────────
   if (mode === 'explore' && !pickedOrg) {
     return (
@@ -176,7 +195,7 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-3">
             {publicOrgs.map((org) => (
               <button
                 key={org.id}
@@ -198,6 +217,25 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
                 </div>
               </button>
             ))}
+
+            {/* Dedicated CPNS 2024 Infographic Option below Career Prep */}
+            <button
+              type="button"
+              onClick={() => setViewingCpnsAnalysis(true)}
+              className="surface-interactive w-full text-left p-4 border-[var(--color-border-strong)] cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[var(--color-text)]">
+                    Analisis Kelulusan & Roster CPNS 2024
+                  </p>
+                  <p className="text-xs text-[var(--color-text-muted)] mt-0.5 line-clamp-2">
+                    Panduan nilai ambang batas SKD, grafik statistik kelulusan BKN, serta database roster kelulusan resmi.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[var(--color-text-dim)] shrink-0" />
+              </div>
+            </button>
           </div>
         )}
       </Shell>

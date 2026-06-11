@@ -7,6 +7,7 @@ import { StudentTest } from './StudentTest';
 import { SettingsPage } from './SettingsPage';
 import { ScoresPage } from './ScoresPage';
 import { Catalog } from './Catalog';
+import { CpnsAnalysis } from './CpnsAnalysis';
 import {
   LayoutDashboard,
   FolderOpen,
@@ -92,6 +93,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'modules', label: 'Modules', icon: Library },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
           { id: 'results', label: 'Submissions', icon: BarChart3 },
+          { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
           { id: 'push-admin', label: 'Broadcast', icon: BellRing },
           { id: 'settings', label: 'Settings', icon: Settings },
         ]
@@ -101,6 +103,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'bank', label: 'Question Bank', icon: LibraryIcon },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
           { id: 'modules', label: 'Modules', icon: Library },
+          { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
           { id: 'test', label: 'Active test', icon: PlayCircle },
           { id: 'results', label: 'Scores', icon: BarChart3 },
           { id: 'push-admin', label: 'Broadcast', icon: BellRing },
@@ -109,6 +112,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : isPublicOrg
     ? [
         { id: 'catalog', label: 'Catalog', icon: Sparkles },
+        { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
         { id: 'modules', label: 'Modules', icon: Library },
         { id: 'dashboard', label: 'My results', icon: LayoutDashboard },
         { id: 'settings', label: 'Settings', icon: Settings },
@@ -116,6 +120,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'test', label: 'Active test', icon: PlayCircle },
+        { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
         { id: 'modules', label: 'Modules', icon: Library },
         { id: 'settings', label: 'Settings', icon: Settings },
       ];
@@ -125,7 +130,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       ? [
           { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
-          { id: 'results', label: 'Subs', icon: BarChart3 },
+          { id: 'cpns-analysis', label: 'Analisis', icon: BarChart3 },
           { id: 'settings', label: 'Settings', icon: Settings },
         ]
       : [
@@ -137,13 +142,13 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : isPublicOrg
     ? [
         { id: 'catalog', label: 'Catalog', icon: Sparkles },
+        { id: 'cpns-analysis', label: 'Analisis', icon: BarChart3 },
         { id: 'dashboard', label: 'Results', icon: LayoutDashboard },
-        { id: 'settings', label: 'Settings', icon: Settings },
       ]
     : [
         { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
         { id: 'test', label: 'Test', icon: PlayCircle },
-        { id: 'modules', label: 'Modules', icon: Library },
+        { id: 'cpns-analysis', label: 'Analisis', icon: BarChart3 },
         { id: 'settings', label: 'Settings', icon: Settings },
       ];
 
@@ -336,6 +341,8 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             } />
           ) : activeTab === 'push-admin' ? (
             <PushAdmin store={store} />
+          ) : activeTab === 'cpns-analysis' ? (
+            <CpnsAnalysis store={store} />
           ) : activeTab === 'settings' ? (
             <SettingsPage store={store} />
           ) : (
