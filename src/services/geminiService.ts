@@ -169,6 +169,202 @@ export async function generateQuestionsFromText(
   }
 }
 
+// ─── Bank Question Generator ────────────────────────────────────
+// Richer output than the quiz generator: includes topic, difficulty,
+// tags, and explanation so bank items arrive already curated.
+
+export interface GeneratedBankItem {
+  text: string;
+  options: string[];
+  correctAnswerIndex: number;
+  explanation?: string;
+  topic?: string;
+  difficulty?: 'easy' | 'medium' | 'hard';
+  tags?: string[];
+}
+
+/**
+ * Generate bank-quality questions from a file (base64) and/or pasted text.
+ * Returns richer objects than `generateQuestionsFromText` — ready for
+ * insertion into question_bank via `questionBankActions.create()`.
+ */
+export async function generateBankQuestionsFromFile(
+  sourceText: string,
+  numQuestions: number,
+  fileData?: string,
+  mimeType?: string,
+  context?: GenerationContext,
+): Promise<GeneratedBankItem[]> {
+  const genAI = getAi();
+
+  if (!genAI) {
+    // Mock fallback when no API key
+    return [
+      {
+        text: 'Contoh soal: Apa fungsi utama mitokondria dalam sel?',
+        options: [
+          'Sintesis protein',
+          'Menghasilkan energi (ATP)',
+          'Menyimpan DNA',
+          'Transportasi zat',
+        ],
+        correctAnswerIndex: 1,
+        explanation:
+          'Mitokondria menghasilkan ATP melalui proses respirasi seluler.',
+        topic: 'Biologi Sel',
+        difficulty: 'easy',
+        tags: ['biologi', 'sel', 'mitokondria'],
+      },
+    ];
+  }
+
+  const prompt = buildBankPrompt(sourceText, numQuestions, context);
+
+  try {
+    const parts: any[] = [{ text: prompt }];
+
+    if (fileData && mimeType) {
+      parts.push({
+        inlineData: {
+          data: fileData,
+          mimeType,
+        },
+      });
+    }
+
+    const result = await genAI.models.generateContent({
+      model: 'models/gemini-2.5-flash',
+      contents: [{ role: 'user', parts }],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              text: {
+                type: Type.STRING,
+                description: 'The question stem.',
+              },
+              options: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exactly four answer choices.',
+              },
+              correctAnswerIndex: {
+                type: Type.INTEGER,
+                description: 'Zero-based index of the correct option (0-3).',
+              },
+              explanation: {
+                type: Type.STRING,
+                description:
+                  'One or two sentence rationale for the correct answer.',
+              },
+              topic: {
+                type: Type.STRING,
+                description:
+                  'Short topic label, e.g. "Pancasila", "Aljabar Linear".',
+              },
+              difficulty: {
+                type: Type.STRING,
+                description: 'One of: easy, medium, hard.',
+              },
+              tags: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description:
+                  'Two to four short keyword tags for discoverability.',
+              },
+            },
+            required: ['text', 'options', 'correctAnswerIndex'],
+          },
+        },
+        temperature: 0.6,
+      },
+    });
+
+    const candidates = result.candidates || [];
+    const rawText = candidates[0]?.content?.parts?.[0]?.text;
+
+    if (!rawText) {
+      throw new Error('AI returned an empty response. Please try again.');
+    }
+
+    const cleaned = String(rawText)
+      .trim()
+      .replace(/^```json\n?/, '')
+      .replace(/```$/, '')
+      .trim();
+
+    const parsed = JSON.parse(cleaned || '[]');
+
+    const valid: GeneratedBankItem[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const q = parsed[i];
+      if (!q || typeof q !== 'object') continue;
+      if (typeof q.text !== 'string' || !q.text.trim()) continue;
+      if (!Array.isArray(q.options) || q.options.length !== 4) continue;
+      if (q.options.some((o: any) => typeof o !== 'string' || !o.trim()))
+        continue;
+      const idx = Number(q.correctAnswerIndex);
+      if (!Number.isInteger(idx) || idx < 0 || idx > 3) continue;
+
+      const diff = ['easy', 'medium', 'hard'].includes(q.difficulty)
+        ? (q.difficulty as 'easy' | 'medium' | 'hard')
+        : undefined;
+
+      valid.push({
+        text: q.text.trim(),
+        options: q.options.map((o: string) => o.trim()),
+        correctAnswerIndex: idx,
+        explanation:
+          typeof q.explanation === 'string' ? q.explanation.trim() : undefined,
+        topic: typeof q.topic === 'string' ? q.topic.trim() : undefined,
+        difficulty: diff,
+        tags: Array.isArray(q.tags)
+          ? q.tags
+              .filter((t: any) => typeof t === 'string' && t.trim())
+              .map((t: string) => t.trim())
+          : undefined,
+      });
+    }
+
+    if (valid.length === 0) {
+      throw new Error(
+        'AI returned no valid questions. Try a different source or rephrase.',
+      );
+    }
+
+    return valid;
+  } catch (error: any) {
+    console.error('Error generating bank questions:', error);
+    throw new Error(
+      error?.message || 'Failed to generate questions. Please try again.',
+    );
+  }
+}
+
+// ─── Bank-specific prompt ───────────────────────────────────────
+function buildBankPrompt(
+  text: string,
+  numQuestions: number,
+  context?: GenerationContext,
+): string {
+  // Reuse the same audience/difficulty/language logic from the quiz builder
+  const base = buildPrompt(text, numQuestions, context);
+
+  // Extend with bank-specific instructions for the extra fields
+  return `${base}
+
+ADDITIONAL BANK METADATA RULES (you must also fill these fields):
+- topic: a short topic label (2-4 words, Sentence case) that categorises the question.
+- difficulty: exactly one of "easy", "medium", "hard".
+- tags: 2-4 short keyword tags for search and filtering. Use lowercase.
+- explanation: 1-2 sentence rationale for why the correct answer is correct.
+
+Every item must include topic, difficulty, tags, and explanation.`;
+}
+
 // ─── Prompt builder ─────────────────────────────────────────────
 function buildPrompt(
   text: string,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { useStore } from '../hooks/useStore';
 import { useToast } from '../hooks/useToast';
 import { useTracks } from '../hooks/useTracks';
@@ -31,12 +31,26 @@ import {
   PencilLine,
   Tag as TagIcon,
   BarChart3,
+  Sparkles,
+  Upload,
+  FileText,
+  ClipboardPaste,
+  ChevronRight,
+  X,
+  Check,
+  AlertCircle,
 } from 'lucide-react';
 import type {
   BankQuestion,
   BankItemStatus,
   BankItemDifficulty,
 } from '../types';
+import {
+  generateBankQuestionsFromFile,
+  type GeneratedBankItem,
+  type GenerationContext,
+} from '../services/geminiService';
+import { supabase } from '../lib/supabase';
 
 /**
  * Admin-only page: manage the per-workspace Question Bank.
@@ -90,6 +104,7 @@ export function QuestionBank({ store }: { store: ReturnType<typeof useStore> }) 
   const [editing, setEditing] = useState<BankQuestion | null>(null);
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BankQuestion | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
 
   if (!orgId) return null;
 
@@ -161,10 +176,16 @@ export function QuestionBank({ store }: { store: ReturnType<typeof useStore> }) 
             Reusable question library. Tag, curate, and pull into any quiz.
           </p>
         </div>
-        <Button onClick={() => setCreatingOpen(true)}>
-          <Plus className="w-3.5 h-3.5" />
-          New question
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => setAiModalOpen(true)}>
+            <Sparkles className="w-3.5 h-3.5" />
+            Generate from file
+          </Button>
+          <Button onClick={() => setCreatingOpen(true)}>
+            <Plus className="w-3.5 h-3.5" />
+            New question
+          </Button>
+        </div>
       </div>
 
       {/* Mini stats */}
@@ -323,6 +344,20 @@ export function QuestionBank({ store }: { store: ReturnType<typeof useStore> }) 
       />
 
       {/* Delete */}
+      {/* AI Generate */}
+      <AIGenerateModal
+        isOpen={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        organizationId={orgId}
+        orgType={currentUser?.organizationType}
+        tracks={enabledTracks}
+        onSaved={async () => {
+          setAiModalOpen(false);
+          await refetch();
+          await refetchStats();
+        }}
+      />
+
       <ConfirmationModal
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
@@ -883,5 +918,780 @@ function BankFormModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+// ─── AI Generate Modal ──────────────────────────────────────────
+// Multi-step modal: Source → Processing → Preview/Save
+
+type AIStep = 'source' | 'processing' | 'preview';
+type SourceMode = 'upload' | 'library' | 'paste';
+
+interface LibraryFile {
+  id: string;
+  name: string;
+  storagePath: string;
+}
+
+function AIGenerateModal({
+  isOpen,
+  onClose,
+  organizationId,
+  orgType,
+  tracks,
+  onSaved,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  organizationId: string;
+  orgType?: string;
+  tracks: { id: string; name: string; icon?: string; color?: string }[];
+  onSaved: () => void | Promise<void>;
+}) {
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Step
+  const [step, setStep] = useState<AIStep>('source');
+
+  // Source config
+  const [sourceMode, setSourceMode] = useState<SourceMode>('upload');
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [pasteText, setPasteText] = useState('');
+  const [libraryFiles, setLibraryFiles] = useState<LibraryFile[]>([]);
+  const [selectedLibFile, setSelectedLibFile] = useState<LibraryFile | null>(null);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+
+  // Generation config
+  const [numQuestions, setNumQuestions] = useState(10);
+  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('mixed');
+  const [audience, setAudience] = useState<GenerationContext['audience']>(
+    orgType === 'public' ? 'umum' : 'school',
+  );
+  const [trackId, setTrackId] = useState<string>('');
+
+  // Processing
+  const [processingStep, setProcessingStep] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  // Results
+  const [results, setResults] = useState<GeneratedBankItem[]>([]);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [saving, setSaving] = useState(false);
+
+  const processingSteps = [
+    'Analyzing document structure',
+    'Extracting key content',
+    'Building question candidates',
+    'Drafting answer keys & explanations',
+    'Finalizing & validating',
+  ];
+
+  // Reset when modal opens/closes
+  useEffect(() => {
+    if (!isOpen) return;
+    setStep('source');
+    setSourceMode('upload');
+    setUploadedFile(null);
+    setPasteText('');
+    setSelectedLibFile(null);
+    setNumQuestions(10);
+    setDifficulty('mixed');
+    setAudience(orgType === 'public' ? 'umum' : 'school');
+    setTrackId('');
+    setProcessingStep(0);
+    setError(null);
+    setResults([]);
+    setSelected(new Set());
+  }, [isOpen, orgType]);
+
+  // Load library files when switching to library mode
+  useEffect(() => {
+    if (sourceMode !== 'library' || !isOpen) return;
+    const loadFiles = async () => {
+      setLibraryLoading(true);
+      try {
+        const { data, error: err } = await supabase
+          .from('files')
+          .select('id, name, storage_path')
+          .eq('organization_id', organizationId)
+          .order('created_at', { ascending: false });
+        if (err) throw err;
+        setLibraryFiles(
+          (data || []).map((f: any) => ({
+            id: f.id,
+            name: f.name,
+            storagePath: f.storage_path,
+          })),
+        );
+      } catch {
+        toast({ type: 'error', title: 'Failed to load files' });
+      } finally {
+        setLibraryLoading(false);
+      }
+    };
+    loadFiles();
+  }, [sourceMode, isOpen, organizationId]);
+
+  const canGenerate =
+    (sourceMode === 'upload' && uploadedFile) ||
+    (sourceMode === 'library' && selectedLibFile) ||
+    (sourceMode === 'paste' && pasteText.trim().length > 30);
+
+  // ── File handling helpers ─────────────────────────────────────
+  const readFileAsBase64 = (file: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = reader.result as string;
+        resolve(result.split(',')[1]);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) setUploadedFile(file);
+  }, []);
+
+  // ── Generate ──────────────────────────────────────────────────
+  const handleGenerate = async () => {
+    setStep('processing');
+    setProcessingStep(0);
+    setError(null);
+
+    // Animate progress steps
+    let currentStep = 0;
+    const interval = setInterval(() => {
+      currentStep++;
+      if (currentStep < processingSteps.length) {
+        setProcessingStep(currentStep);
+      } else {
+        clearInterval(interval);
+      }
+    }, 1200);
+
+    try {
+      let fileBase64: string | undefined;
+      let mimeType: string | undefined;
+      let sourceText = '';
+
+      if (sourceMode === 'upload' && uploadedFile) {
+        fileBase64 = await readFileAsBase64(uploadedFile);
+        mimeType = uploadedFile.type || 'application/pdf';
+        sourceText = `File: ${uploadedFile.name}`;
+      } else if (sourceMode === 'library' && selectedLibFile) {
+        const { data, error: dlErr } = await supabase.storage
+          .from('materials')
+          .download(selectedLibFile.storagePath);
+        if (dlErr || !data) throw new Error('Failed to download file from library.');
+        fileBase64 = await readFileAsBase64(data);
+        mimeType = data.type || 'application/pdf';
+        sourceText = `File: ${selectedLibFile.name}`;
+      } else if (sourceMode === 'paste') {
+        sourceText = pasteText;
+      }
+
+      const trackName = trackId
+        ? tracks.find((t) => t.id === trackId)?.name
+        : undefined;
+
+      const generated = await generateBankQuestionsFromFile(
+        sourceText,
+        numQuestions,
+        fileBase64,
+        mimeType,
+        { audience, difficulty, language: 'auto', trackName },
+      );
+
+      clearInterval(interval);
+      setResults(generated);
+      setSelected(new Set(generated.map((_, i) => i)));
+      setStep('preview');
+    } catch (err: any) {
+      clearInterval(interval);
+      setError(err.message || 'Generation failed');
+      setStep('source');
+      toast({ type: 'error', title: 'Generation failed', description: err.message });
+    }
+  };
+
+  // ── Batch save ────────────────────────────────────────────────
+  const handleSave = async () => {
+    if (selected.size === 0) return;
+    setSaving(true);
+    try {
+      let savedCount = 0;
+      for (const idx of selected) {
+        const q = results[idx];
+        if (!q) continue;
+        await questionBankActions.create({
+          organizationId,
+          type: 'multiple-choice',
+          text: q.text,
+          options: q.options,
+          correctAnswerIndex: q.correctAnswerIndex,
+          explanation: q.explanation || null,
+          topic: q.topic || null,
+          difficulty: q.difficulty || null,
+          tags: q.tags || [],
+          trackId: trackId || null,
+          source: sourceMode === 'upload' && uploadedFile
+            ? uploadedFile.name
+            : sourceMode === 'library' && selectedLibFile
+            ? selectedLibFile.name
+            : 'Pasted text',
+          status: 'draft',
+        });
+        savedCount++;
+      }
+
+      toast({
+        type: 'success',
+        title: `${savedCount} question${savedCount > 1 ? 's' : ''} added`,
+        description: 'Saved as draft in the question bank.',
+      });
+      await onSaved();
+    } catch (err: any) {
+      toast({ type: 'error', title: 'Save failed', description: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ── Inline edit helpers ───────────────────────────────────────
+  const updateResult = (idx: number, patch: Partial<GeneratedBankItem>) => {
+    setResults((prev) =>
+      prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)),
+    );
+  };
+
+  const toggleSelect = (idx: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (selected.size === results.length) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(results.map((_, i) => i)));
+    }
+  };
+
+  // ── Render ────────────────────────────────────────────────────
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidth="3xl"
+      title={
+        step === 'source'
+          ? 'Generate questions with AI'
+          : step === 'processing'
+          ? 'Generating…'
+          : `Review ${results.length} generated questions`
+      }
+      description={
+        step === 'source'
+          ? 'Upload a file, pick from library, or paste text to auto-generate questions.'
+          : step === 'processing'
+          ? 'AI is analyzing your content and crafting questions.'
+          : 'Edit, select, and save the questions you want to keep.'
+      }
+    >
+      <div className="space-y-5">
+        {/* ── Step 1: Source ──────────────────── */}
+        {step === 'source' && (
+          <>
+            {/* Source mode tabs */}
+            <div className="flex rounded-lg overflow-hidden border border-[var(--color-border)]">
+              {(
+                [
+                  { key: 'upload', icon: Upload, label: 'Upload file' },
+                  { key: 'library', icon: Library, label: 'From library' },
+                  { key: 'paste', icon: ClipboardPaste, label: 'Paste text' },
+                ] as const
+              ).map(({ key, icon: Icon, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSourceMode(key)}
+                  className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium transition-colors ${
+                    sourceMode === key
+                      ? 'bg-[var(--color-primary)] text-white'
+                      : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Upload area */}
+            {sourceMode === 'upload' && (
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-[var(--color-border)] rounded-lg p-8 text-center cursor-pointer hover:border-[var(--color-primary)]/50 hover:bg-[var(--color-primary)]/5 transition-colors"
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.docx,.doc,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setUploadedFile(f);
+                  }}
+                />
+                {uploadedFile ? (
+                  <div className="flex items-center justify-center gap-3">
+                    <FileText className="w-5 h-5 text-[var(--color-primary)]" />
+                    <div className="text-left">
+                      <p className="text-sm font-medium text-[var(--color-text)]">
+                        {uploadedFile.name}
+                      </p>
+                      <p className="text-[10px] text-[var(--color-text-dim)]">
+                        {(uploadedFile.size / (1024 * 1024)).toFixed(1)} MB ·
+                        Click to change
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="w-6 h-6 text-[var(--color-text-dim)] mx-auto mb-2" />
+                    <p className="text-sm text-[var(--color-text-muted)]">
+                      Drop a file here or click to browse
+                    </p>
+                    <p className="text-[10px] text-[var(--color-text-dim)] mt-1">
+                      Supports PDF, DOCX, DOC, TXT
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Library picker */}
+            {sourceMode === 'library' && (
+              <div className="border border-[var(--color-border)] rounded-lg max-h-48 overflow-y-auto">
+                {libraryLoading ? (
+                  <div className="p-6 text-center">
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto text-[var(--color-text-dim)]" />
+                  </div>
+                ) : libraryFiles.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-[var(--color-text-dim)]">
+                    No files found in your library. Upload files in File Manager
+                    first.
+                  </div>
+                ) : (
+                  libraryFiles.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSelectedLibFile(f)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm transition-colors border-b border-[var(--color-border)] last:border-b-0 ${
+                        selectedLibFile?.id === f.id
+                          ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
+                          : 'text-[var(--color-text)] hover:bg-[var(--color-surface-2)]'
+                      }`}
+                    >
+                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{f.name}</span>
+                      {selectedLibFile?.id === f.id && (
+                        <Check className="w-3.5 h-3.5 ml-auto shrink-0" />
+                      )}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Paste text */}
+            {sourceMode === 'paste' && (
+              <div>
+                <textarea
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  placeholder="Paste your learning material, notes, or study content here…\n\nMinimum ~30 characters for the AI to work with."
+                  className="input-field min-h-[140px] resize-none leading-relaxed text-sm"
+                />
+                <p className="text-[10px] text-[var(--color-text-dim)] mt-1">
+                  {pasteText.length} characters
+                </p>
+              </div>
+            )}
+
+            {/* Generation config */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <Label>Questions</Label>
+                <Select
+                  value={String(numQuestions)}
+                  onChange={(v) => setNumQuestions(Number(v))}
+                  options={[
+                    { value: '5', label: '5' },
+                    { value: '10', label: '10' },
+                    { value: '15', label: '15' },
+                    { value: '20', label: '20' },
+                  ]}
+                />
+              </div>
+              <div>
+                <Label>Difficulty</Label>
+                <Select
+                  value={difficulty}
+                  onChange={(v) =>
+                    setDifficulty(v as 'easy' | 'medium' | 'hard' | 'mixed')
+                  }
+                  options={[
+                    { value: 'mixed', label: 'Mixed' },
+                    { value: 'easy', label: 'Easy' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'hard', label: 'Hard' },
+                  ]}
+                />
+              </div>
+              <div>
+                <Label>Audience</Label>
+                <Select
+                  value={audience || 'umum'}
+                  onChange={(v) =>
+                    setAudience(v as GenerationContext['audience'])
+                  }
+                  options={[
+                    { value: 'umum', label: 'Umum' },
+                    { value: 'school', label: 'Sekolah' },
+                    { value: 'cpns', label: 'CPNS' },
+                    { value: 'bumn', label: 'BUMN' },
+                    { value: 'pppk', label: 'PPPK' },
+                    { value: 'bps', label: 'BPS/STIS' },
+                    { value: 'wawancara', label: 'Interview' },
+                  ]}
+                />
+              </div>
+              <div>
+                <Label>Track</Label>
+                <Select
+                  value={trackId}
+                  onChange={setTrackId}
+                  options={[
+                    { value: '', label: 'None' },
+                    ...tracks.map((t) => ({ value: t.id, label: t.name })),
+                  ]}
+                />
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
+              <Button variant="secondary" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button onClick={handleGenerate} disabled={!canGenerate}>
+                <Sparkles className="w-3.5 h-3.5" />
+                Generate
+              </Button>
+            </div>
+          </>
+        )}
+
+        {/* ── Step 2: Processing ─────────────── */}
+        {step === 'processing' && (
+          <div className="py-6 space-y-5">
+            <div className="flex justify-center">
+              <div className="relative w-12 h-12">
+                <Sparkles className="w-6 h-6 text-[var(--color-primary)] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                <div className="absolute inset-0 rounded-full border-2 border-[var(--color-primary)]/20 border-t-[var(--color-primary)] animate-spin" />
+              </div>
+            </div>
+            <div className="space-y-2.5 max-w-sm mx-auto">
+              {processingSteps.map((label, i) => (
+                <div
+                  key={i}
+                  className={`flex items-center gap-3 text-xs transition-all duration-300 ${
+                    i < processingStep
+                      ? 'text-[var(--color-success)]'
+                      : i === processingStep
+                      ? 'text-[var(--color-primary)] font-medium'
+                      : 'text-[var(--color-text-dim)]'
+                  }`}
+                >
+                  {i < processingStep ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : i === processingStep ? (
+                    <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <div className="w-3.5 h-3.5 rounded-full border border-current shrink-0" />
+                  )}
+                  {label}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Step 3: Preview ────────────────── */}
+        {step === 'preview' && (
+          <>
+            {/* Toolbar */}
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={toggleAll}
+                className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+              >
+                {selected.size === results.length
+                  ? 'Deselect all'
+                  : 'Select all'}
+              </button>
+              <Badge variant="muted" className="text-[10px]">
+                {selected.size} of {results.length} selected
+              </Badge>
+            </div>
+
+            {/* Question cards */}
+            <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+              {results.map((q, idx) => (
+                <AIQuestionCard
+                  key={idx}
+                  index={idx}
+                  item={q}
+                  isSelected={selected.has(idx)}
+                  onToggle={() => toggleSelect(idx)}
+                  onUpdate={(patch) => updateResult(idx, patch)}
+                />
+              ))}
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--color-border)]">
+              <Button
+                variant="secondary"
+                onClick={() => setStep('source')}
+              >
+                ← Back
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleSave}
+                  disabled={selected.size === 0 || saving}
+                >
+                  {saving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                  Save {selected.size} to bank
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ─── AI Question Preview Card ───────────────────────────────────
+function AIQuestionCard({
+  index,
+  item,
+  isSelected,
+  onToggle,
+  onUpdate,
+}: {
+  key?: number;
+  index: number;
+  item: GeneratedBankItem;
+  isSelected: boolean;
+  onToggle: () => void;
+  onUpdate: (patch: Partial<GeneratedBankItem>) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const diffBadge = item.difficulty && (
+    <Badge
+      variant={
+        item.difficulty === 'easy'
+          ? 'success'
+          : item.difficulty === 'hard'
+          ? 'warning'
+          : 'muted'
+      }
+      className="text-[10px] capitalize"
+    >
+      {item.difficulty}
+    </Badge>
+  );
+
+  return (
+    <div
+      className={`surface p-3 transition-all ${
+        isSelected
+          ? 'ring-1 ring-[var(--color-primary)]/40'
+          : 'opacity-50'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+            isSelected
+              ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white'
+              : 'border-[var(--color-border)] hover:border-[var(--color-text-muted)]'
+          }`}
+        >
+          {isSelected && <Check className="w-2.5 h-2.5" />}
+        </button>
+
+        <div className="flex-1 min-w-0">
+          {/* Question text (editable on expand) */}
+          {expanded ? (
+            <textarea
+              value={item.text}
+              onChange={(e) => onUpdate({ text: e.target.value })}
+              className="input-field text-sm min-h-[60px] resize-none leading-relaxed w-full"
+            />
+          ) : (
+            <p
+              className="text-sm text-[var(--color-text)] leading-relaxed line-clamp-2 cursor-pointer"
+              onClick={() => setExpanded(true)}
+            >
+              <span className="text-[var(--color-text-dim)] font-medium mr-1.5">
+                Q{index + 1}.
+              </span>
+              {item.text}
+            </p>
+          )}
+
+          {/* Badges row */}
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+            {diffBadge}
+            {item.topic && (
+              <Badge variant="outline" className="text-[10px]">
+                {item.topic}
+              </Badge>
+            )}
+            {item.tags && item.tags.length > 0 && (
+              <span className="text-[10px] text-[var(--color-text-dim)]">
+                <TagIcon className="w-2.5 h-2.5 inline mr-0.5" />
+                {item.tags.join(', ')}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="text-[var(--color-text-dim)] hover:text-[var(--color-text)] transition-colors shrink-0 mt-0.5"
+          title={expanded ? 'Collapse' : 'Expand to edit'}
+        >
+          <ChevronRight
+            className={`w-3.5 h-3.5 transition-transform ${
+              expanded ? 'rotate-90' : ''
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Expanded edit area */}
+      {expanded && (
+        <div className="mt-3 ml-6 space-y-2.5">
+          {/* Options */}
+          <div className="space-y-1.5">
+            {item.options.map((opt, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ correctAnswerIndex: i })}
+                  className={`w-5 h-5 rounded-full text-[10px] font-medium border flex items-center justify-center shrink-0 transition-colors ${
+                    item.correctAnswerIndex === i
+                      ? 'bg-[var(--color-success)] border-[var(--color-success)] text-white'
+                      : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:border-[var(--color-success)]'
+                  }`}
+                >
+                  {String.fromCharCode(65 + i)}
+                </button>
+                <input
+                  type="text"
+                  value={opt}
+                  onChange={(e) => {
+                    const next = [...item.options];
+                    next[i] = e.target.value;
+                    onUpdate({ options: next });
+                  }}
+                  className="input-field text-xs h-7 flex-1"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Explanation */}
+          {item.explanation && (
+            <div>
+              <label className="text-[10px] text-[var(--color-text-dim)] block mb-0.5">
+                Explanation
+              </label>
+              <textarea
+                value={item.explanation}
+                onChange={(e) =>
+                  onUpdate({ explanation: e.target.value })
+                }
+                className="input-field text-xs min-h-[40px] resize-none leading-relaxed"
+              />
+            </div>
+          )}
+
+          {/* Topic & difficulty inline edit */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-[var(--color-text-dim)] block mb-0.5">
+                Topic
+              </label>
+              <input
+                type="text"
+                value={item.topic || ''}
+                onChange={(e) => onUpdate({ topic: e.target.value })}
+                className="input-field text-xs h-7"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-[var(--color-text-dim)] block mb-0.5">
+                Difficulty
+              </label>
+              <select
+                value={item.difficulty || ''}
+                onChange={(e) =>
+                  onUpdate({
+                    difficulty: (e.target.value as 'easy' | 'medium' | 'hard') || undefined,
+                  })
+                }
+                className="input-field text-xs h-7"
+              >
+                <option value="">—</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
