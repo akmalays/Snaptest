@@ -23,7 +23,7 @@ jobs:
             -I \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "$SUPABASE_URL/rest/v1/?limit=0")
+            "$SUPABASE_URL/rest/v1/quiz_folders?limit=1")
 
           if [ "$HTTP_STATUS" -eq 200 ]; then
             echo "✅ Keep-alive successful (HTTP $HTTP_STATUS)"

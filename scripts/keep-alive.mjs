@@ -23,9 +23,9 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
 }
 
 async function keepAlive() {
-  // Use a simple GET on the PostgREST root with limit=0
-  // This returns zero rows but still requires a live DB connection
-  const url = `${SUPABASE_URL}/rest/v1/?limit=0`;
+  // Use a simple GET on a specific table with limit=1
+  // This requires a live DB connection and respects RLS with the anon key
+  const url = `${SUPABASE_URL}/rest/v1/quiz_folders?limit=1`;
 
   console.log(`🔄 Pinging Supabase at ${new Date().toISOString()}...`);
 
