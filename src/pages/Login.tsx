@@ -108,7 +108,10 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: metadata },
+      options: { 
+        data: metadata,
+        emailRedirectTo: window.location.origin,
+      },
     });
     if (error) throw error;
 
