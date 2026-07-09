@@ -76,7 +76,7 @@ export async function generateQuestionsFromText(
     // Use structured output via responseSchema. This forces Gemini to return
     // valid JSON matching our shape, no markdown fences, no extra commentary.
     const result = await genAI.models.generateContent({
-      model: 'models/gemini-2.5-flash',
+      model: 'models/gemini-3.5-flash',
       contents: [{ role: 'user', parts }],
       config: {
         responseMimeType: 'application/json',
@@ -233,7 +233,7 @@ export async function generateBankQuestionsFromFile(
     }
 
     const result = await genAI.models.generateContent({
-      model: 'models/gemini-2.5-flash',
+      model: 'models/gemini-3.5-flash',
       contents: [{ role: 'user', parts }],
       config: {
         responseMimeType: 'application/json',
@@ -492,7 +492,7 @@ Design style:
 
   try {
     const result = await genAI.models.generateContent({
-      model: 'models/gemini-2.5-flash',
+      model: 'models/gemini-3.5-flash',
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
     });
 
