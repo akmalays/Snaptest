@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         manifest: {
           name: 'Snaptest - Digital Assessment System',
@@ -52,6 +53,27 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('/src/assets/file_cpns_2026/') && id.endsWith('.json')) {
+              const name = path.basename(id, '.json');
+              return `cpns-2026-${name}`;
+            }
+            if (id.includes('/src/assets/file_cpns_2024/') && id.endsWith('.json')) {
+              return 'cpns-2024-data';
+            }
+            if (id.includes('node_modules')) {
+              if (id.includes('@supabase')) return 'vendor-supabase';
+              if (id.includes('@google/genai')) return 'vendor-genai';
+              if (id.includes('lucide-react')) return 'vendor-icons';
+              if (id.includes('motion') || id.includes('framer-motion')) return 'vendor-motion';
+            }
+          },
+        },
       },
     },
     server: {

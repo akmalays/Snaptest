@@ -221,7 +221,7 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
               </button>
             ))}
 
-            {/* Dedicated CPNS 2024 Infographic Option below Career Prep */}
+            {/* Dedicated CPNS Analysis & 2026 Formations Option below Career Prep */}
             <button
               type="button"
               onClick={() => setViewingCpnsAnalysis(true)}
@@ -230,10 +230,10 @@ export function Login({ onLogin: _onLogin }: LoginProps) {
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--color-text)]">
-                    Analisis Kelulusan & Roster CPNS 2024
+                    CPNS — Formasi 2026, Simulator & Data 2024
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)] mt-0.5 line-clamp-2">
-                    Panduan nilai ambang batas SKD, grafik statistik kelulusan BKN, serta database roster kelulusan resmi.
+                    Pemetaan & simpan formasi CPNS 2026 lintas instansi, simulator ambang batas SKD, serta arsip data & roster kelulusan BKN 2024.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-[var(--color-text-dim)] shrink-0" />

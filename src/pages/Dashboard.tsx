@@ -7,7 +7,7 @@ import { StudentTest } from './StudentTest';
 import { SettingsPage } from './SettingsPage';
 import { ScoresPage } from './ScoresPage';
 import { Catalog } from './Catalog';
-import { CpnsAnalysis } from './CpnsAnalysis';
+import { CpnsAnalysis, type CpnsSubSection } from './CpnsAnalysis';
 import {
   LayoutDashboard,
   FolderOpen,
@@ -25,6 +25,11 @@ import {
   Layers,
   PackageOpen,
   Library as LibraryIcon,
+  Landmark,
+  Briefcase,
+  Award,
+  ChevronDown,
+  User as UserIcon,
 } from 'lucide-react';
 import { CustomTestBuilder } from './CustomTestBuilder';
 import { ModulesPage } from './ModulesPage';
@@ -61,9 +66,39 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : 'test';
 
   const [activeTab, setActiveTab] = useState(defaultTab);
+  const [cpnsMenuOpen, setCpnsMenuOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  const cpnsSubItems: Array<{
+    id: string;
+    section: CpnsSubSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'cpns-halaman-saya', section: 'halaman-saya', label: 'Halaman Saya', icon: UserIcon },
+    { id: 'cpns-formasi-2026', section: 'formasi-2026', label: 'Formasi 2026', icon: Briefcase },
+    { id: 'cpns-simulator', section: 'simulator', label: 'Simulator SKD', icon: Award },
+    { id: 'cpns-infografis-2024', section: 'infografis-2024', label: 'Data 2024', icon: BarChart3 },
+    { id: 'cpns-roster-2024', section: 'roster-2024', label: 'Roster BKN 2024', icon: Search },
+  ];
+
+  const isCpnsTab = (tabId: string) =>
+    tabId === 'cpns' ||
+    tabId === 'cpns-analysis' ||
+    cpnsSubItems.some((sub) => sub.id === tabId);
+
+  const activeCpnsSection: CpnsSubSection =
+    cpnsSubItems.find((sub) => sub.id === activeTab)?.section ?? 'halaman-saya';
+
+  // Auto-open CPNS submenu whenever a CPNS subpage becomes active
+  React.useEffect(() => {
+    if (isCpnsTab(activeTab)) {
+      setCpnsMenuOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   // When the user switches workspace, reset to that workspace's natural tab
   // so they don't land on a tab that doesn't exist in the new context
@@ -93,7 +128,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'modules', label: 'Modules', icon: Library },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
           { id: 'results', label: 'Submissions', icon: BarChart3 },
-          { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
+          { id: 'cpns', label: 'CPNS', icon: Landmark },
           { id: 'push-admin', label: 'Broadcast', icon: BellRing },
           { id: 'settings', label: 'Settings', icon: Settings },
         ]
@@ -103,7 +138,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           { id: 'bank', label: 'Question Bank', icon: LibraryIcon },
           { id: 'custom-test', label: 'Builder', icon: Presentation },
           { id: 'modules', label: 'Modules', icon: Library },
-          { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
+          { id: 'cpns', label: 'CPNS', icon: Landmark },
           { id: 'test', label: 'Active test', icon: PlayCircle },
           { id: 'results', label: 'Scores', icon: BarChart3 },
           { id: 'push-admin', label: 'Broadcast', icon: BellRing },
@@ -112,7 +147,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : isPublicOrg
     ? [
         { id: 'catalog', label: 'Catalog', icon: Sparkles },
-        { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
+        { id: 'cpns', label: 'CPNS', icon: Landmark },
         { id: 'modules', label: 'Modules', icon: Library },
         { id: 'dashboard', label: 'My results', icon: LayoutDashboard },
         { id: 'settings', label: 'Settings', icon: Settings },
@@ -120,7 +155,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'test', label: 'Active test', icon: PlayCircle },
-        { id: 'cpns-analysis', label: 'Analisis CPNS', icon: BarChart3 },
+        { id: 'cpns', label: 'CPNS', icon: Landmark },
         { id: 'modules', label: 'Modules', icon: Library },
         { id: 'settings', label: 'Settings', icon: Settings },
       ];
@@ -130,7 +165,7 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       ? [
           { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
           { id: 'catalog', label: 'Catalog', icon: Sparkles },
-          { id: 'cpns-analysis', label: 'Analisis', icon: BarChart3 },
+          { id: 'cpns', label: 'CPNS', icon: Landmark },
           { id: 'settings', label: 'Settings', icon: Settings },
         ]
       : [
@@ -142,13 +177,13 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     : isPublicOrg
     ? [
         { id: 'catalog', label: 'Catalog', icon: Sparkles },
-        { id: 'cpns-analysis', label: 'Analisis', icon: BarChart3 },
+        { id: 'cpns', label: 'CPNS', icon: Landmark },
         { id: 'dashboard', label: 'Results', icon: LayoutDashboard },
       ]
     : [
         { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
         { id: 'test', label: 'Test', icon: PlayCircle },
-        { id: 'cpns-analysis', label: 'Analisis', icon: BarChart3 },
+        { id: 'cpns', label: 'CPNS', icon: Landmark },
         { id: 'settings', label: 'Settings', icon: Settings },
       ];
 
@@ -201,6 +236,69 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
           </p>
           <div className="space-y-0.5">
             {menuItems.map((item) => {
+              if (item.id === 'cpns') {
+                const cpnsActive = isCpnsTab(activeTab);
+                return (
+                  <div key={item.id} className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!cpnsActive) {
+                          setActiveTab('cpns-halaman-saya');
+                          setCpnsMenuOpen(true);
+                        } else {
+                          setCpnsMenuOpen((v) => !v);
+                        }
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-md text-sm transition-colors ${
+                        cpnsActive
+                          ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
+                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-1)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <item.icon className="w-4 h-4 shrink-0" />
+                        <span className="font-medium truncate">{item.label}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[var(--color-text-dim)] transition-transform duration-150 shrink-0 ${
+                          cpnsMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {cpnsMenuOpen && (
+                      <div className="ml-4 pl-2.5 border-l border-[var(--color-border)] space-y-0.5 py-0.5">
+                        {cpnsSubItems.map((sub) => {
+                          const subActive =
+                            activeTab === sub.id ||
+                            ((activeTab === 'cpns' || activeTab === 'cpns-analysis') &&
+                              sub.section === 'halaman-saya');
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab(sub.id);
+                                setIsMobileMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                                subActive
+                                  ? 'bg-[var(--color-surface-2)] text-[var(--color-text)] font-medium'
+                                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-1)]'
+                              }`}
+                            >
+                              <sub.icon className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{sub.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -341,8 +439,15 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
             } />
           ) : activeTab === 'push-admin' ? (
             <PushAdmin store={store} />
-          ) : activeTab === 'cpns-analysis' ? (
-            <CpnsAnalysis store={store} />
+          ) : isCpnsTab(activeTab) ? (
+            <CpnsAnalysis
+              store={store}
+              activeSection={activeCpnsSection}
+              onSectionChange={(section) => {
+                const target = cpnsSubItems.find((sub) => sub.section === section);
+                if (target) setActiveTab(target.id);
+              }}
+            />
           ) : activeTab === 'settings' ? (
             <SettingsPage store={store} />
           ) : (
@@ -368,11 +473,18 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--color-bg)] border-t border-[var(--color-border)] z-40 pb-safe">
         <div className="flex items-center justify-around py-1.5">
           {mobileMenu.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive =
+              item.id === 'cpns' ? isCpnsTab(activeTab) : activeTab === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  if (item.id === 'cpns') {
+                    if (!isCpnsTab(activeTab)) setActiveTab('cpns-halaman-saya');
+                  } else {
+                    setActiveTab(item.id);
+                  }
+                }}
                 className={`flex flex-col items-center justify-center gap-0.5 w-16 py-1.5 rounded-md transition-colors ${
                   isActive
                     ? 'text-[var(--color-text)]'
