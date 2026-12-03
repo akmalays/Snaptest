@@ -1,5 +1,7 @@
 import bpsFormasiRaw from './bps_formasi_2026.json';
 import bgnFormasiRaw from './bgn_formasi_2026.json';
+import kemenhutFormasiRaw from './kemenhut_formasi_2026.json';
+import kementanFormasiRaw from './kementan_formasi_2026.json';
 
 export interface Formasi2026RawItem {
   no: number;
@@ -14,6 +16,7 @@ export interface Formasi2026RawItem {
   kebutuhan_umum: number;
   kebutuhan_disabilitas: number;
   kebutuhan_khusus_papua: number;
+  kebutuhan_cumlaude?: number;
   total_formasi: number;
   jumlah_prodi_diterima: number;
   kualifikasi_key?: string;
@@ -32,6 +35,7 @@ export interface Formasi2026Dataset {
     total_umum: number;
     total_disabilitas: number;
     total_khusus_papua: number;
+    total_cumlaude?: number;
   };
   kualifikasi_groups?: Record<string, string[]>;
   formasi: Formasi2026RawItem[];
@@ -52,6 +56,7 @@ export interface Formasi2026Item {
   kebutuhan_umum: number;
   kebutuhan_disabilitas: number;
   kebutuhan_khusus_papua: number;
+  kebutuhan_cumlaude: number;
   total_formasi: number;
   jumlah_prodi_diterima: number;
   kualifikasi_pendidikan: string[];
@@ -65,6 +70,8 @@ export interface Formasi2026Item {
 export const FORMASI_2026_DATASETS: Formasi2026Dataset[] = [
   bpsFormasiRaw as Formasi2026Dataset,
   bgnFormasiRaw as Formasi2026Dataset,
+  kemenhutFormasiRaw as Formasi2026Dataset,
+  kementanFormasiRaw as Formasi2026Dataset,
 ];
 
 export const allFormasi2026: Formasi2026Item[] = FORMASI_2026_DATASETS.flatMap(
@@ -95,6 +102,7 @@ export const allFormasi2026: Formasi2026Item[] = FORMASI_2026_DATASETS.flatMap(
         kebutuhan_umum: raw.kebutuhan_umum,
         kebutuhan_disabilitas: raw.kebutuhan_disabilitas,
         kebutuhan_khusus_papua: raw.kebutuhan_khusus_papua,
+        kebutuhan_cumlaude: raw.kebutuhan_cumlaude ?? 0,
         total_formasi: raw.total_formasi,
         jumlah_prodi_diterima: raw.jumlah_prodi_diterima || kualifikasi.length,
         kualifikasi_pendidikan: kualifikasi,

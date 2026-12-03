@@ -555,6 +555,8 @@ export function HalamanSayaSection({
               options={prodiOptions}
               placeholder="Pilih program studi Anda..."
               size="md"
+              searchable
+              searchPlaceholder="Cari program studi..."
             />
             {prodiMatchStats && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-[var(--color-surface-2)] border border-[var(--color-border)] text-xs">
@@ -755,6 +757,10 @@ export function HalamanSayaSection({
                                 }${
                                   item.kebutuhan_khusus_papua > 0
                                     ? `, Papua ${item.kebutuhan_khusus_papua}`
+                                    : ''
+                                }${
+                                  item.kebutuhan_cumlaude > 0
+                                    ? `, Cumlaude ${item.kebutuhan_cumlaude}`
                                     : ''
                                 })`
                               : ' kursi'}

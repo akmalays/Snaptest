@@ -177,6 +177,7 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
       { value: 'umum', label: 'Formasi Umum' },
       { value: 'disabilitas', label: 'Khusus Disabilitas' },
       { value: 'papua', label: 'Khusus Putra/Putri Papua' },
+      { value: 'cumlaude', label: 'Khusus Cumlaude' },
     ],
     []
   );
@@ -219,6 +220,7 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
       if (selectedKebutuhan === 'umum' && item.kebutuhan_umum <= 0) return false;
       if (selectedKebutuhan === 'disabilitas' && item.kebutuhan_disabilitas <= 0) return false;
       if (selectedKebutuhan === 'papua' && item.kebutuhan_khusus_papua <= 0) return false;
+      if (selectedKebutuhan === 'cumlaude' && item.kebutuhan_cumlaude <= 0) return false;
 
       if (selectedProdi && !item.kualifikasi_pendidikan.includes(selectedProdi)) return false;
 
@@ -297,6 +299,7 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
     let umum = 0;
     let disabilitas = 0;
     let papua = 0;
+    let cumlaude = 0;
     let belumDirinci = 0;
     const instansiSet = new Set<string>();
     const jabatanSet = new Set<string>();
@@ -308,6 +311,7 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
         umum += item.kebutuhan_umum;
         disabilitas += item.kebutuhan_disabilitas;
         papua += item.kebutuhan_khusus_papua;
+        cumlaude += item.kebutuhan_cumlaude;
       } else {
         belumDirinci += item.total_formasi;
       }
@@ -321,6 +325,7 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
       umum,
       disabilitas,
       papua,
+      cumlaude,
       belumDirinci,
       instansiCount: instansiSet.size,
       jabatanCount: jabatanSet.size,
@@ -371,7 +376,9 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
       ...savedItems.map((item, idx) => {
         const noteStr = notes[item.id] ? ` | Catatan: ${notes[item.id]}` : '';
         const detailKuota = item.rincian_kebutuhan_tersedia
-          ? ` (Umum: ${item.kebutuhan_umum}, Disabilitas: ${item.kebutuhan_disabilitas}, Papua: ${item.kebutuhan_khusus_papua})`
+          ? ` (Umum: ${item.kebutuhan_umum}, Disabilitas: ${item.kebutuhan_disabilitas}, Papua: ${item.kebutuhan_khusus_papua}${
+              item.kebutuhan_cumlaude > 0 ? `, Cumlaude: ${item.kebutuhan_cumlaude}` : ''
+            })`
           : '';
         return `${idx + 1}. [${item.instansi}] ${item.jabatan} — ${item.unit_kerja} (${item.lokasi_formasi}) | Kuota: ${item.total_formasi}${detailKuota}${noteStr}`;
       }),
@@ -524,12 +531,21 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
                 <span className="text-xs text-[var(--color-success)]/70 font-normal">kursi</span>
               </p>
               <p className="text-[11px] text-[var(--color-text-dim)] mt-1 tabular-nums">
-                {filteredSummary.umum + filteredSummary.disabilitas + filteredSummary.papua === 0 &&
-                filteredSummary.belumDirinci > 0
+                {filteredSummary.umum +
+                  filteredSummary.disabilitas +
+                  filteredSummary.papua +
+                  filteredSummary.cumlaude ===
+                  0 && filteredSummary.belumDirinci > 0
                   ? 'Rincian umum/khusus belum dipisah'
                   : filteredSummary.belumDirinci > 0
-                  ? `Umum ${filteredSummary.umum.toLocaleString('id-ID')} · Khusus ${(filteredSummary.disabilitas + filteredSummary.papua).toLocaleString('id-ID')} · Lainnya ${filteredSummary.belumDirinci.toLocaleString('id-ID')}`
-                  : `Umum ${filteredSummary.umum.toLocaleString('id-ID')} · Disab. ${filteredSummary.disabilitas} · Papua ${filteredSummary.papua}`}
+                  ? `Umum ${filteredSummary.umum.toLocaleString('id-ID')} · Khusus ${(
+                      filteredSummary.disabilitas +
+                      filteredSummary.papua +
+                      filteredSummary.cumlaude
+                    ).toLocaleString('id-ID')} · Lainnya ${filteredSummary.belumDirinci.toLocaleString('id-ID')}`
+                  : `Umum ${filteredSummary.umum.toLocaleString('id-ID')} · Disab. ${filteredSummary.disabilitas} · Papua ${filteredSummary.papua}${
+                      filteredSummary.cumlaude > 0 ? ` · Cumlaude ${filteredSummary.cumlaude}` : ''
+                    }`}
               </p>
             </div>
 
@@ -644,6 +660,8 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
                   options={prodiOptions}
                   placeholder="Filter Program Studi"
                   size="md"
+                  searchable
+                  searchPlaceholder="Cari program studi..."
                 />
               </div>
             </div>
@@ -656,6 +674,8 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
                 options={jabatanOptions}
                 placeholder="Semua Jabatan"
                 size="md"
+                searchable
+                searchPlaceholder="Cari jabatan..."
               />
               <Select
                 value={selectedLokasi}
@@ -663,6 +683,8 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
                 options={lokasiOptions}
                 placeholder="Semua Provinsi / Wilayah"
                 size="md"
+                searchable
+                searchPlaceholder="Cari provinsi / wilayah..."
               />
               <Select
                 value={selectedKebutuhan}
@@ -882,6 +904,11 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
                                       Papua {item.kebutuhan_khusus_papua}
                                     </span>
                                   )}
+                                  {item.kebutuhan_cumlaude > 0 && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] border border-[var(--color-success)]/30 text-[var(--color-success)] tabular-nums">
+                                      Cumlaude {item.kebutuhan_cumlaude}
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </td>
@@ -1001,7 +1028,11 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
 
             {/* Quota Breakdown */}
             {detailItem.rincian_kebutuhan_tersedia ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div
+                className={`grid grid-cols-2 ${
+                  detailItem.kebutuhan_cumlaude > 0 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+                } gap-2.5`}
+              >
                 <div className="p-3 rounded-md bg-[var(--color-surface-2)] border border-[var(--color-border)] text-center">
                   <p className="text-[11px] text-[var(--color-text-dim)]">Total Formasi</p>
                   <p className="text-lg font-bold text-[var(--color-success)] mt-0.5 tabular-nums">
@@ -1026,6 +1057,14 @@ export function Formasi2026Section({ initialProdi }: { initialProdi?: string }) 
                     {detailItem.kebutuhan_khusus_papua}
                   </p>
                 </div>
+                {detailItem.kebutuhan_cumlaude > 0 && (
+                  <div className="p-3 rounded-md bg-[var(--color-surface-2)] border border-[var(--color-border)] text-center">
+                    <p className="text-[11px] text-[var(--color-text-dim)]">Cumlaude</p>
+                    <p className="text-lg font-bold text-[var(--color-success)] mt-0.5 tabular-nums">
+                      {detailItem.kebutuhan_cumlaude}
+                    </p>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="p-3.5 rounded-md bg-[var(--color-surface-2)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
