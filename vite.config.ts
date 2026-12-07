@@ -64,7 +64,8 @@ export default defineConfig(({ mode }) => {
               return `cpns-2026-${name}`;
             }
             if (id.includes('/src/assets/file_cpns_2024/') && id.endsWith('.json')) {
-              return 'cpns-2024-data';
+              const name = path.basename(id, '.json');
+              return `cpns-2024-${name}`;
             }
             if (id.includes('node_modules')) {
               if (id.includes('@supabase')) return 'vendor-supabase';

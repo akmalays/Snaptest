@@ -28,6 +28,7 @@ import {
   Landmark,
   Briefcase,
   Award,
+  BookOpen,
   ChevronDown,
   User as UserIcon,
 } from 'lucide-react';
@@ -78,10 +79,12 @@ export function Dashboard({ store }: { store: ReturnType<typeof useStore> }) {
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'cpns-halaman-saya', section: 'halaman-saya', label: 'Halaman Saya', icon: UserIcon },
+    { id: 'cpns-pengingat-belajar', section: 'pengingat-belajar', label: 'Pengingat & Progress', icon: BellRing },
     { id: 'cpns-formasi-2026', section: 'formasi-2026', label: 'Formasi 2026', icon: Briefcase },
+    { id: 'cpns-kisi-kisi-2026', section: 'kisi-kisi-2026', label: 'Kisi-Kisi & Aturan', icon: BookOpen },
     { id: 'cpns-simulator', section: 'simulator', label: 'Simulator SKD', icon: Award },
     { id: 'cpns-infografis-2024', section: 'infografis-2024', label: 'Data 2024', icon: BarChart3 },
-    { id: 'cpns-roster-2024', section: 'roster-2024', label: 'Roster BKN 2024', icon: Search },
+    { id: 'cpns-roster-2024', section: 'roster-2024', label: 'Roster & Rekap 2024', icon: Search },
   ];
 
   const isCpnsTab = (tabId: string) =>

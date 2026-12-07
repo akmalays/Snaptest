@@ -79,26 +79,59 @@ const DEFAULT_DOCS: DocItem[] = [
 ];
 
 const DEFAULT_TOPICS: StudyTopic[] = [
-  // TWK
+  // TWK (KepmenPANRB No. 674/2026)
   { id: 'twk-1', category: 'TWK', label: 'Nasionalisme & Wawasan Kebangsaan', checked: false },
   { id: 'twk-2', category: 'TWK', label: 'Integritas & Etika ASN', checked: false },
   { id: 'twk-3', category: 'TWK', label: 'Bela Negara & Sistem Pertahanan', checked: false },
-  { id: 'twk-4', category: 'TWK', label: 'Pilar Negara (Pancasila, UUD 1945, NKRI, Bhinneka)', checked: false },
-  { id: 'twk-5', category: 'TWK', label: 'Bahasa Negara (EYD, kalimat efektif, penalaran bacaan)', checked: false },
-  // TIU
-  { id: 'tiu-1', category: 'TIU', label: 'Verbal: Analogi, Silogisme, & Penalaran Analitis', checked: false },
+  { id: 'twk-4', category: 'TWK', label: 'Empat Konsensus Kebangsaan (Pancasila, UUD 1945, NKRI, Bhinneka)', checked: false },
+  { id: 'twk-5', category: 'TWK', label: 'Bahasa Indonesia (kebahasaan, berbahasa, evaluasi & refleksi informasi)', checked: false },
+  // TIU (KepmenPANRB No. 674/2026)
+  { id: 'tiu-1', category: 'TIU', label: 'Verbal: Silogisme, Penalaran Induktif, & Analitis', checked: false },
   { id: 'tiu-2', category: 'TIU', label: 'Numerik: Berhitung Cepat & Deret Angka', checked: false },
   { id: 'tiu-3', category: 'TIU', label: 'Numerik: Perbandingan Kuantitatif & Soal Cerita', checked: false },
-  { id: 'tiu-4', category: 'TIU', label: 'Figural: Analogi, Ketidaksamaan, & Serial Gambar', checked: false },
-  // TKP
+  { id: 'tiu-4', category: 'TIU', label: 'Figural: Serial, Analogi, & Penalaran Matriks', checked: false },
+  // TKP (KepmenPANRB No. 674/2026)
   { id: 'tkp-1', category: 'TKP', label: 'Pelayanan Publik & Jejaring Kerja', checked: false },
-  { id: 'tkp-2', category: 'TKP', label: 'Sosial Budaya & Teknologi Informasi (TIK)', checked: false },
+  { id: 'tkp-2', category: 'TKP', label: 'Sosial Budaya & Adaptasi Perkembangan TIK', checked: false },
   { id: 'tkp-3', category: 'TKP', label: 'Profesionalisme & Anti Radikalisme', checked: false },
   // SKB
   { id: 'skb-1', category: 'SKB', label: 'Kisi-kisi kompetensi teknis sesuai jabatan incaran', checked: false },
   { id: 'skb-2', category: 'SKB', label: 'Regulasi, tugas pokok, & fungsi instansi tujuan', checked: false },
-  { id: 'skb-3', category: 'SKB', label: 'Latihan soal & studi kasus CAT SKB', checked: false },
+  { id: 'skb-3', category: 'SKB', label: 'Latihan soal & studi kasus CAT SKB (80/100 soal)', checked: false },
 ];
+
+const LEGACY_TOPIC_MIGRATIONS: Record<string, { oldLabel: string; newLabel: string }> = {
+  'twk-4': {
+    oldLabel: 'Pilar Negara (Pancasila, UUD 1945, NKRI, Bhinneka)',
+    newLabel: 'Empat Konsensus Kebangsaan (Pancasila, UUD 1945, NKRI, Bhinneka)',
+  },
+  'twk-5': {
+    oldLabel: 'Bahasa Negara (EYD, kalimat efektif, penalaran bacaan)',
+    newLabel: 'Bahasa Indonesia (kebahasaan, berbahasa, evaluasi & refleksi informasi)',
+  },
+  'tiu-1': {
+    oldLabel: 'Verbal: Analogi, Silogisme, & Penalaran Analitis',
+    newLabel: 'Verbal: Silogisme, Penalaran Induktif, & Analitis',
+  },
+  'tiu-4': {
+    oldLabel: 'Figural: Analogi, Ketidaksamaan, & Serial Gambar',
+    newLabel: 'Figural: Serial, Analogi, & Penalaran Matriks',
+  },
+  'tkp-2': {
+    oldLabel: 'Sosial Budaya & Teknologi Informasi (TIK)',
+    newLabel: 'Sosial Budaya & Adaptasi Perkembangan TIK',
+  },
+};
+
+function migrateLegacyTopics(savedTopics: StudyTopic[]): StudyTopic[] {
+  return savedTopics.map((topic) => {
+    const migration = LEGACY_TOPIC_MIGRATIONS[topic.id];
+    if (migration && topic.label === migration.oldLabel) {
+      return { ...topic, label: migration.newLabel };
+    }
+    return topic;
+  });
+}
 
 function loadPrepState(): PersonalPrepState {
   const fallback: PersonalPrepState = {
@@ -125,7 +158,10 @@ function loadPrepState(): PersonalPrepState {
       targetTiu: typeof parsed?.targetTiu === 'number' ? parsed.targetTiu : 135,
       targetTkp: typeof parsed?.targetTkp === 'number' ? parsed.targetTkp : 195,
       docs: Array.isArray(parsed?.docs) && parsed.docs.length > 0 ? parsed.docs : DEFAULT_DOCS,
-      topics: Array.isArray(parsed?.topics) && parsed.topics.length > 0 ? parsed.topics : DEFAULT_TOPICS,
+      topics:
+        Array.isArray(parsed?.topics) && parsed.topics.length > 0
+          ? migrateLegacyTopics(parsed.topics)
+          : DEFAULT_TOPICS,
       tryouts: Array.isArray(parsed?.tryouts) ? parsed.tryouts : [],
       personalMemo: typeof parsed?.personalMemo === 'string' ? parsed.personalMemo : '',
     };
@@ -1092,7 +1128,7 @@ export function HalamanSayaSection({
                 Tracker Materi Belajar SKD & SKB
               </h2>
               <p className="text-xs text-[var(--color-text-dim)] mt-0.5">
-                Tandai topik yang sudah dikuasai berdasarkan kisi-kisi resmi.
+                Tandai topik yang sudah dikuasai berdasarkan kisi-kisi resmi KepmenPANRB No. 674/2026.
               </p>
             </div>
             <Badge variant={topicPercent === 100 ? 'success' : 'info'}>
