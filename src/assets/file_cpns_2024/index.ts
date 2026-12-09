@@ -86,6 +86,17 @@ export interface BpsFormasiRekap2024 {
   aps: number;
   nilai_akhir_tertinggi: number | null;
   passing_nilai_akhir_terendah: number | null;
+  twk_lulus_rata2: number | null;
+  tiu_lulus_rata2: number | null;
+  tkp_lulus_rata2: number | null;
+  total_skd_lulus_rata2: number | null;
+  total_skd_lulus_min: number | null;
+  total_skd_lulus_max: number | null;
+  twk_passing_terendah: number | null;
+  tiu_passing_terendah: number | null;
+  tkp_passing_terendah: number | null;
+  total_skd_passing_terendah: number | null;
+  nilai_skb_passing_terendah: number | null;
 }
 
 export const ROSTER_INSTANSI_META: Record<
@@ -357,6 +368,73 @@ export const BPS_SUMMARY_2024 = (() => {
   const uniqueJabatan = new Set(BPS_REKAP_2024.map((r) => r.jabatan)).size;
   const uniqueWilayah = new Set(BPS_REKAP_2024.map((r) => r.wilayah)).size;
 
+  // Weighted SKD averages across all passed candidates in BPS 2024
+  const filledRows = BPS_REKAP_2024.filter(
+    (r) => r.lulus_akhir > 0 && r.total_skd_lulus_rata2 !== null
+  );
+  const totalLulusWithSkd = filledRows.reduce((s, r) => s + r.lulus_akhir, 0);
+  const avgSkdPassed =
+    totalLulusWithSkd > 0
+      ? Math.round(
+          (filledRows.reduce(
+            (s, r) => s + (r.total_skd_lulus_rata2 ?? 0) * r.lulus_akhir,
+            0
+          ) /
+            totalLulusWithSkd) *
+            10
+        ) / 10
+      : 0;
+  const avgTwkPassed =
+    totalLulusWithSkd > 0
+      ? Math.round(
+          (filledRows.reduce(
+            (s, r) => s + (r.twk_lulus_rata2 ?? 0) * r.lulus_akhir,
+            0
+          ) /
+            totalLulusWithSkd) *
+            10
+        ) / 10
+      : 0;
+  const avgTiuPassed =
+    totalLulusWithSkd > 0
+      ? Math.round(
+          (filledRows.reduce(
+            (s, r) => s + (r.tiu_lulus_rata2 ?? 0) * r.lulus_akhir,
+            0
+          ) /
+            totalLulusWithSkd) *
+            10
+        ) / 10
+      : 0;
+  const avgTkpPassed =
+    totalLulusWithSkd > 0
+      ? Math.round(
+          (filledRows.reduce(
+            (s, r) => s + (r.tkp_lulus_rata2 ?? 0) * r.lulus_akhir,
+            0
+          ) /
+            totalLulusWithSkd) *
+            10
+        ) / 10
+      : 0;
+  const skdMins = filledRows
+    .map((r) => r.total_skd_lulus_min)
+    .filter((v): v is number => v !== null);
+  const skdMaxs = filledRows
+    .map((r) => r.total_skd_lulus_max)
+    .filter((v): v is number => v !== null);
+  const skbPassings = filledRows
+    .map((r) => r.nilai_skb_passing_terendah)
+    .filter((v): v is number => v !== null);
+  const minSkdPassed = skdMins.length > 0 ? Math.min(...skdMins) : 0;
+  const maxSkdPassed = skdMaxs.length > 0 ? Math.max(...skdMaxs) : 0;
+  const avgSkbPassing =
+    skbPassings.length > 0
+      ? Math.round(
+          (skbPassings.reduce((s, v) => s + v, 0) / skbPassings.length) * 100
+        ) / 100
+      : 0;
+
   return {
     name: 'Badan Pusat Statistik',
     shortName: 'BPS',
@@ -371,6 +449,13 @@ export const BPS_SUMMARY_2024 = (() => {
     avgPassing,
     minPassing,
     maxHighest,
+    avgSkdPassed,
+    avgTwkPassed,
+    avgTiuPassed,
+    avgTkpPassed,
+    minSkdPassed,
+    maxSkdPassed,
+    avgSkbPassing,
     uniqueJabatan,
     uniqueWilayah,
     unitTerisiPenuh: BPS_REKAP_2024.filter((r) => r.formasi_kosong === 0).length,

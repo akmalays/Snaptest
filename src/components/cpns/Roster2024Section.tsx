@@ -62,7 +62,13 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
     '' | 'terisi-penuh' | 'ada-kosong' | 'tanpa-skb'
   >('');
   const [bpsSort, setBpsSort] = useState<
-    'passing-desc' | 'passing-asc' | 'highest-desc' | 'kuota-desc' | 'kosong-desc'
+    | 'passing-desc'
+    | 'passing-asc'
+    | 'skd-desc'
+    | 'skb-desc'
+    | 'highest-desc'
+    | 'kuota-desc'
+    | 'kosong-desc'
   >('passing-desc');
   const [bpsVisibleCount, setBpsVisibleCount] = useState(20);
 
@@ -254,8 +260,10 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
   ];
 
   const bpsSortOptions = [
-    { value: 'passing-desc', label: 'Passing Terendah (Tertinggi → Terendah)' },
-    { value: 'passing-asc', label: 'Passing Terendah (Terendah → Tertinggi)' },
+    { value: 'passing-desc', label: 'Passing Akhir (Tertinggi → Terendah)' },
+    { value: 'passing-asc', label: 'Passing Akhir (Terendah → Tertinggi)' },
+    { value: 'skd-desc', label: 'Rerata SKD Lulus Tertinggi' },
+    { value: 'skb-desc', label: 'SKB Passing Tertinggi' },
     { value: 'highest-desc', label: 'Nilai Akhir Tertinggi' },
     { value: 'kuota-desc', label: 'Kuota Terbanyak' },
     { value: 'kosong-desc', label: 'Formasi Kosong Terbanyak' },
@@ -293,6 +301,15 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
         (a, b) =>
           (a.passing_nilai_akhir_terendah ?? 999) - (b.passing_nilai_akhir_terendah ?? 999)
       );
+    } else if (bpsSort === 'skd-desc') {
+      sorted.sort(
+        (a, b) => (b.total_skd_lulus_rata2 ?? -1) - (a.total_skd_lulus_rata2 ?? -1)
+      );
+    } else if (bpsSort === 'skb-desc') {
+      sorted.sort(
+        (a, b) =>
+          (b.nilai_skb_passing_terendah ?? -1) - (a.nilai_skb_passing_terendah ?? -1)
+      );
     } else if (bpsSort === 'highest-desc') {
       sorted.sort(
         (a, b) => (b.nilai_akhir_tertinggi ?? -1) - (a.nilai_akhir_tertinggi ?? -1)
@@ -316,7 +333,57 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
       .filter((v): v is number => v !== null);
     const minPassing = passings.length > 0 ? Math.min(...passings) : null;
     const maxPassing = passings.length > 0 ? Math.max(...passings) : null;
-    return { units, kuota, skb, lulus, kosong, minPassing, maxPassing };
+
+    const skdRows = filteredBps.filter(
+      (r) => r.lulus_akhir > 0 && r.total_skd_lulus_rata2 !== null
+    );
+    const skdWeight = skdRows.reduce((s, r) => s + r.lulus_akhir, 0);
+    const avgSkd =
+      skdWeight > 0
+        ? Math.round(
+            (skdRows.reduce(
+              (s, r) => s + (r.total_skd_lulus_rata2 ?? 0) * r.lulus_akhir,
+              0
+            ) /
+              skdWeight) *
+              10
+          ) / 10
+        : null;
+    const avgTwk =
+      skdWeight > 0
+        ? Math.round(
+            skdRows.reduce((s, r) => s + (r.twk_lulus_rata2 ?? 0) * r.lulus_akhir, 0) /
+              skdWeight
+          )
+        : null;
+    const avgTiu =
+      skdWeight > 0
+        ? Math.round(
+            skdRows.reduce((s, r) => s + (r.tiu_lulus_rata2 ?? 0) * r.lulus_akhir, 0) /
+              skdWeight
+          )
+        : null;
+    const avgTkp =
+      skdWeight > 0
+        ? Math.round(
+            skdRows.reduce((s, r) => s + (r.tkp_lulus_rata2 ?? 0) * r.lulus_akhir, 0) /
+              skdWeight
+          )
+        : null;
+
+    return {
+      units,
+      kuota,
+      skb,
+      lulus,
+      kosong,
+      minPassing,
+      maxPassing,
+      avgSkd,
+      avgTwk,
+      avgTiu,
+      avgTkp,
+    };
   }, [filteredBps]);
 
   const hasActiveBpsFilters = Boolean(
@@ -716,10 +783,10 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
               <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
                 Rekapitulasi hasil integrasi SKD–SKB per formasi{' '}
                 <strong>Badan Pusat Statistik (BPS)</strong> T.A. 2024 (196 unit formasi, 408
-                kursi). Data ini menampilkan jumlah peserta SKB, kehadiran, keterisian kursi, serta{' '}
-                <strong>nilai akhir tertinggi</strong> dan{' '}
-                <strong>passing nilai akhir terendah</strong> sebagai patokan persaingan per
-                jabatan dan wilayah.
+                kursi). Data ini memuat jumlah peserta SKB, keterisian kursi,{' '}
+                <strong>rerata SKD peserta lulus (TWK · TIU · TKP)</strong>, serta rincian{' '}
+                <strong>SKD &amp; SKB dari peserta passing terendah</strong> sebagai patokan
+                target nilai per jabatan dan wilayah.
               </p>
 
               {/* BPS Stats Cards */}
@@ -732,9 +799,15 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                       unit ({bpsFilteredStats.kuota} kursi)
                     </span>
                   </p>
+                  <p className="text-[10px] text-[var(--color-text-dim)] mt-0.5">
+                    {bpsFilteredStats.lulus} terisi ·{' '}
+                    <span className="text-[var(--color-warning)]">
+                      {bpsFilteredStats.kosong} kosong
+                    </span>
+                  </p>
                 </div>
                 <div className="p-4 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]">
-                  <p className="text-[11px] text-[var(--color-text-dim)]">Lulus Akhir / Peserta SKB</p>
+                  <p className="text-[11px] text-[var(--color-text-dim)]">Lulus / Peserta SKB</p>
                   <p className="text-lg font-bold text-[var(--color-success)] mt-1 tabular-nums">
                     {bpsFilteredStats.lulus}{' '}
                     <span className="text-xs text-[var(--color-text-dim)] font-normal">
@@ -743,11 +816,19 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                   </p>
                 </div>
                 <div className="p-4 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]">
-                  <p className="text-[11px] text-[var(--color-text-dim)]">Formasi Kosong</p>
-                  <p className="text-lg font-bold text-[var(--color-warning)] mt-1 tabular-nums">
-                    {bpsFilteredStats.kosong}{' '}
-                    <span className="text-xs text-[var(--color-text-dim)] font-normal">kursi</span>
+                  <p className="text-[11px] text-[var(--color-text-dim)]">Rerata SKD Lulus</p>
+                  <p className="text-lg font-bold text-[var(--color-text)] mt-1 tabular-nums">
+                    {bpsFilteredStats.avgSkd !== null
+                      ? bpsFilteredStats.avgSkd.toFixed(1)
+                      : '—'}{' '}
+                    <span className="text-xs text-[var(--color-text-dim)] font-normal">/ 550</span>
                   </p>
+                  {bpsFilteredStats.avgTwk !== null && (
+                    <p className="text-[10px] text-[var(--color-text-dim)] font-mono mt-0.5">
+                      TWK {bpsFilteredStats.avgTwk} · TIU {bpsFilteredStats.avgTiu} · TKP{' '}
+                      {bpsFilteredStats.avgTkp}
+                    </p>
+                  )}
                 </div>
                 <div className="p-4 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)]">
                   <p className="text-[11px] text-[var(--color-text-dim)]">Rentang Passing Akhir</p>
@@ -832,6 +913,8 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                       val as
                         | 'passing-desc'
                         | 'passing-asc'
+                        | 'skd-desc'
+                        | 'skb-desc'
                         | 'highest-desc'
                         | 'kuota-desc'
                         | 'kosong-desc'
@@ -874,19 +957,19 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                           Pendidikan &amp; Jenis
                         </th>
                         <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center whitespace-nowrap">
-                          Kuota / SKB
+                          Keterisian / SKB
                         </th>
-                        <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center whitespace-nowrap">
-                          Hadir / TH
+                        <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center whitespace-nowrap min-w-[140px]">
+                          Rerata SKD Lulus
                         </th>
-                        <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center whitespace-nowrap">
-                          Lulus / Kosong
-                        </th>
-                        <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right whitespace-nowrap">
-                          Nilai Tertinggi
+                        <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center whitespace-nowrap min-w-[145px]">
+                          Komponen Passing
                         </th>
                         <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right whitespace-nowrap">
-                          Passing Terendah
+                          Tertinggi
+                        </th>
+                        <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right whitespace-nowrap">
+                          Passing Akhir
                         </th>
                       </tr>
                     </thead>
@@ -906,7 +989,7 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                             key={row.formasi_id}
                             className="border-b border-[var(--color-border)] hover:bg-[var(--color-surface-1)]"
                           >
-                            <td className="p-2.5 align-top max-w-[270px]">
+                            <td className="p-2.5 align-top max-w-[240px]">
                               <p
                                 className="font-semibold text-[var(--color-text)] truncate"
                                 title={row.jabatan}
@@ -928,7 +1011,7 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                                 </p>
                               )}
                             </td>
-                            <td className="p-2.5 align-top max-w-[240px]">
+                            <td className="p-2.5 align-top max-w-[220px]">
                               <p
                                 className="text-[var(--color-text-muted)] line-clamp-2"
                                 title={row.pendidikan}
@@ -944,45 +1027,79 @@ export function Roster2024Section({ initialTarget }: Roster2024SectionProps) {
                                 </Badge>
                               </div>
                             </td>
-                            <td className="p-2.5 text-center font-mono whitespace-nowrap">
-                              <span className="text-[var(--color-text)] font-semibold">
-                                {row.jumlah_formasi}
-                              </span>
-                              <span className="text-[var(--color-text-dim)]">
-                                {' '}
-                                / {row.jumlah_peserta_skb}
-                              </span>
+                            <td className="p-2.5 text-center whitespace-nowrap align-top">
+                              <Badge
+                                variant={
+                                  row.formasi_kosong === 0
+                                    ? 'success'
+                                    : row.lulus_akhir === 0
+                                    ? 'danger'
+                                    : 'warning'
+                                }
+                              >
+                                {row.lulus_akhir}/{row.jumlah_formasi} terisi
+                              </Badge>
+                              <p className="text-[10px] text-[var(--color-text-dim)] font-mono mt-1">
+                                SKB: {row.jumlah_peserta_skb} ({row.peserta_hadir} hadir
+                                {row.peserta_tidak_hadir > 0
+                                  ? ` · ${row.peserta_tidak_hadir} TH`
+                                  : ''}
+                                )
+                              </p>
                             </td>
-                            <td className="p-2.5 text-center font-mono whitespace-nowrap text-[var(--color-text-muted)]">
-                              {row.peserta_hadir}
-                              {row.peserta_tidak_hadir > 0 && (
-                                <span className="text-[var(--color-danger)]">
-                                  {' '}
-                                  / {row.peserta_tidak_hadir} TH
-                                </span>
+                            <td className="p-2.5 text-center font-mono whitespace-nowrap align-top">
+                              {row.total_skd_lulus_rata2 !== null ? (
+                                <>
+                                  <p className="text-[var(--color-text)] font-semibold">
+                                    {row.total_skd_lulus_rata2.toFixed(1)}
+                                    {row.total_skd_lulus_min !== null &&
+                                      row.total_skd_lulus_max !== null &&
+                                      row.total_skd_lulus_min !== row.total_skd_lulus_max && (
+                                        <span className="text-[10px] text-[var(--color-text-dim)] font-normal">
+                                          {' '}
+                                          ({row.total_skd_lulus_min}–{row.total_skd_lulus_max})
+                                        </span>
+                                      )}
+                                  </p>
+                                  <p className="text-[10px] text-[var(--color-text-dim)] mt-0.5">
+                                    {row.twk_lulus_rata2?.toFixed(0)} ·{' '}
+                                    {row.tiu_lulus_rata2?.toFixed(0)} ·{' '}
+                                    {row.tkp_lulus_rata2?.toFixed(0)}
+                                  </p>
+                                </>
+                              ) : (
+                                <span className="text-[var(--color-text-dim)]">—</span>
                               )}
                             </td>
-                            <td className="p-2.5 text-center whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <Badge
-                                  variant={
-                                    row.formasi_kosong === 0
-                                      ? 'success'
-                                      : row.lulus_akhir === 0
-                                      ? 'danger'
-                                      : 'warning'
-                                  }
-                                >
-                                  {row.lulus_akhir}/{row.jumlah_formasi} terisi
-                                </Badge>
-                              </div>
+                            <td className="p-2.5 text-center font-mono whitespace-nowrap align-top">
+                              {row.total_skd_passing_terendah !== null ? (
+                                <>
+                                  <p className="text-[var(--color-text-muted)]">
+                                    SKD <strong className="text-[var(--color-text)]">{row.total_skd_passing_terendah}</strong>{' '}
+                                    <span className="text-[10px] text-[var(--color-text-dim)]">
+                                      ({row.twk_passing_terendah}·{row.tiu_passing_terendah}·
+                                      {row.tkp_passing_terendah})
+                                    </span>
+                                  </p>
+                                  <p className="text-[10px] text-[var(--color-text-dim)] mt-0.5">
+                                    SKB Murni:{' '}
+                                    <span className="text-[var(--color-text)]">
+                                      {row.nilai_skb_passing_terendah !== null
+                                        ? row.nilai_skb_passing_terendah.toFixed(2)
+                                        : '—'}
+                                    </span>
+                                  </p>
+                                </>
+                              ) : (
+                                <span className="text-[var(--color-text-dim)]">—</span>
+                              )}
                             </td>
-                            <td className="p-2.5 text-right font-mono text-[var(--color-text)] whitespace-nowrap">
+                            <td className="p-2.5 text-right font-mono text-[var(--color-text)] whitespace-nowrap align-top">
                               {row.nilai_akhir_tertinggi !== null
                                 ? row.nilai_akhir_tertinggi.toFixed(3)
                                 : '—'}
                             </td>
-                            <td className="p-2.5 text-right font-mono font-semibold text-sm text-[var(--color-accent-blue)] whitespace-nowrap">
+                            <td className="p-2.5 text-right font-mono font-semibold text-sm text-[var(--color-accent-blue)] whitespace-nowrap align-top">
                               {row.passing_nilai_akhir_terendah !== null
                                 ? row.passing_nilai_akhir_terendah.toFixed(3)
                                 : 'Kosong'}

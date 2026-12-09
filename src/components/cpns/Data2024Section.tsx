@@ -45,7 +45,7 @@ const TOP_AGENCIES_2024 = [
 export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
   const [benchmarkTab, setBenchmarkTab] = useState<'bps' | 'kementan'>('bps');
 
-  // Aggregate BPS 2024 passing grades by jabatan
+  // Aggregate BPS 2024 passing grades & SKD/SKB breakdowns by jabatan
   const bpsJabatanBenchmarks = useMemo(() => {
     const map = new Map<
       string,
@@ -58,6 +58,11 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
         kosong: number;
         passingVals: number[];
         highestVals: number[];
+        skdWeightedSum: number;
+        skdLulusWeight: number;
+        skdMins: number[];
+        skdMaxs: number[];
+        skbPassingVals: number[];
       }
     >();
 
@@ -71,6 +76,11 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
         kosong: 0,
         passingVals: [],
         highestVals: [],
+        skdWeightedSum: 0,
+        skdLulusWeight: 0,
+        skdMins: [],
+        skdMaxs: [],
+        skbPassingVals: [],
       };
       existing.units += 1;
       existing.kuota += row.jumlah_formasi;
@@ -82,6 +92,19 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
       }
       if (row.nilai_akhir_tertinggi !== null) {
         existing.highestVals.push(row.nilai_akhir_tertinggi);
+      }
+      if (row.total_skd_lulus_rata2 !== null && row.lulus_akhir > 0) {
+        existing.skdWeightedSum += row.total_skd_lulus_rata2 * row.lulus_akhir;
+        existing.skdLulusWeight += row.lulus_akhir;
+      }
+      if (row.total_skd_lulus_min !== null) {
+        existing.skdMins.push(row.total_skd_lulus_min);
+      }
+      if (row.total_skd_lulus_max !== null) {
+        existing.skdMaxs.push(row.total_skd_lulus_max);
+      }
+      if (row.nilai_skb_passing_terendah !== null) {
+        existing.skbPassingVals.push(row.nilai_skb_passing_terendah);
       }
       map.set(row.jabatan, existing);
     }
@@ -102,6 +125,17 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
             : null,
         maxHighest:
           item.highestVals.length > 0 ? Math.max(...item.highestVals) : null,
+        avgSkdLulus:
+          item.skdLulusWeight > 0
+            ? Math.round((item.skdWeightedSum / item.skdLulusWeight) * 10) / 10
+            : null,
+        minSkdLulus: item.skdMins.length > 0 ? Math.min(...item.skdMins) : null,
+        maxSkdLulus: item.skdMaxs.length > 0 ? Math.max(...item.skdMaxs) : null,
+        avgSkbPassing:
+          item.skbPassingVals.length > 0
+            ? item.skbPassingVals.reduce((s, v) => s + v, 0) /
+              item.skbPassingVals.length
+            : null,
       }))
       .sort((a, b) => b.kuota - a.kuota);
   }, []);
@@ -359,15 +393,21 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--color-text-dim)]">Rerata Passing Nilai Akhir</span>
-                  <span className="font-mono text-[var(--color-accent-blue)]">
-                    {BPS_SUMMARY_2024.avgPassing.toFixed(3)}
+                  <span className="text-[var(--color-text-dim)]">Rerata SKD Lulus</span>
+                  <span className="font-mono text-[var(--color-text)]">
+                    {BPS_SUMMARY_2024.avgSkdPassed.toFixed(1)} / 550{' '}
+                    <span className="text-[10px] text-[var(--color-text-dim)]">
+                      ({Math.round(BPS_SUMMARY_2024.avgTwkPassed)}·{Math.round(BPS_SUMMARY_2024.avgTiuPassed)}·{Math.round(BPS_SUMMARY_2024.avgTkpPassed)})
+                    </span>
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--color-text-dim)]">Rentang Passing – Tertinggi</span>
-                  <span className="font-mono text-[var(--color-text)]">
-                    {BPS_SUMMARY_2024.minPassing.toFixed(2)} – {BPS_SUMMARY_2024.maxHighest.toFixed(2)}
+                  <span className="text-[var(--color-text-dim)]">Rerata Passing / Rentang</span>
+                  <span className="font-mono text-[var(--color-accent-blue)]">
+                    {BPS_SUMMARY_2024.avgPassing.toFixed(2)}{' '}
+                    <span className="text-[10px] text-[var(--color-text-dim)]">
+                      ({BPS_SUMMARY_2024.minPassing.toFixed(1)}–{BPS_SUMMARY_2024.maxHighest.toFixed(1)})
+                    </span>
                   </span>
                 </div>
               </div>
@@ -506,10 +546,10 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
                   <thead>
                     <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-3)]">
                       <th className="p-2.5 font-medium text-[var(--color-text-muted)]">Jabatan (BPS 2024)</th>
-                      <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center">Unit</th>
-                      <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center">Kuota</th>
-                      <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center">Peserta SKB</th>
+                      <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center">Unit / Kuota</th>
                       <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center">Lulus / Kosong</th>
+                      <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-center">Rerata SKD Lulus</th>
+                      <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right">Rerata SKB Pass</th>
                       <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right">Passing Terendah</th>
                       <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right">Rerata Passing</th>
                       <th className="p-2.5 font-medium text-[var(--color-text-muted)] text-right">Skor Tertinggi</th>
@@ -522,22 +562,43 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
                         className="border-b border-[var(--color-border)] hover:bg-[var(--color-surface-1)]"
                       >
                         <td className="p-2.5 font-medium text-[var(--color-text)]">{row.jabatan}</td>
-                        <td className="p-2.5 text-center font-mono text-[var(--color-text-muted)]">{row.units}</td>
-                        <td className="p-2.5 text-center font-mono text-[var(--color-text)]">{row.kuota}</td>
-                        <td className="p-2.5 text-center font-mono text-[var(--color-text-muted)]">{row.skb}</td>
+                        <td className="p-2.5 text-center font-mono text-[var(--color-text-muted)] whitespace-nowrap">
+                          {row.units} <span className="text-[var(--color-text-dim)]">/ {row.kuota}</span>
+                        </td>
                         <td className="p-2.5 text-center font-mono whitespace-nowrap">
                           <span className="text-[var(--color-success)] font-semibold">{row.lulus}</span>
                           {row.kosong > 0 && (
                             <span className="text-[var(--color-warning)]"> / {row.kosong} kosong</span>
                           )}
                         </td>
-                        <td className="p-2.5 text-right font-mono text-[var(--color-text)]">
+                        <td className="p-2.5 text-center font-mono whitespace-nowrap">
+                          {row.avgSkdLulus !== null ? (
+                            <div>
+                              <span className="text-[var(--color-text)] font-medium">
+                                {row.avgSkdLulus.toFixed(1)}
+                              </span>
+                              {row.minSkdLulus !== null &&
+                                row.maxSkdLulus !== null &&
+                                row.minSkdLulus !== row.maxSkdLulus && (
+                                  <p className="text-[10px] text-[var(--color-text-dim)]">
+                                    {row.minSkdLulus}–{row.maxSkdLulus}
+                                  </p>
+                                )}
+                            </div>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="p-2.5 text-right font-mono text-[var(--color-text-muted)] whitespace-nowrap">
+                          {row.avgSkbPassing !== null ? row.avgSkbPassing.toFixed(2) : '—'}
+                        </td>
+                        <td className="p-2.5 text-right font-mono text-[var(--color-text)] whitespace-nowrap">
                           {row.minPassing !== null ? row.minPassing.toFixed(3) : '—'}
                         </td>
-                        <td className="p-2.5 text-right font-mono text-[var(--color-accent-blue)] font-semibold">
+                        <td className="p-2.5 text-right font-mono text-[var(--color-accent-blue)] font-semibold whitespace-nowrap">
                           {row.avgPassing !== null ? row.avgPassing.toFixed(3) : '—'}
                         </td>
-                        <td className="p-2.5 text-right font-mono text-[var(--color-text)]">
+                        <td className="p-2.5 text-right font-mono text-[var(--color-text)] whitespace-nowrap">
                           {row.maxHighest !== null ? row.maxHighest.toFixed(3) : '—'}
                         </td>
                       </tr>
@@ -696,8 +757,12 @@ export function Data2024Section({ onOpenRoster }: Data2024SectionProps) {
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
                     Rerata SKD peserta yang lulus akhir mencapai{' '}
-                    <strong>{BKN_SUMMARY_2024.avgSkdPassed}</strong> di BKN dan{' '}
-                    <strong>{KEMENTAN_SUMMARY_2024.avgSkdPassed}</strong> di Kementan—jauh di atas ambang batas umum 311.
+                    <strong>{BKN_SUMMARY_2024.avgSkdPassed}</strong> di BKN,{' '}
+                    <strong>{KEMENTAN_SUMMARY_2024.avgSkdPassed}</strong> di Kementan, dan{' '}
+                    <strong>{BPS_SUMMARY_2024.avgSkdPassed.toFixed(1)}</strong> di BPS (TWK{' '}
+                    {BPS_SUMMARY_2024.avgTwkPassed.toFixed(0)} · TIU{' '}
+                    {BPS_SUMMARY_2024.avgTiuPassed.toFixed(0)} · TKP{' '}
+                    {BPS_SUMMARY_2024.avgTkpPassed.toFixed(0)})—jauh di atas ambang batas umum 311.
                   </p>
                 </div>
               </div>
